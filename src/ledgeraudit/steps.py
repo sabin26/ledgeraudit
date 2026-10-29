@@ -93,3 +93,96 @@ def eda(ctx: Context) -> None:
     out = EdaOutputs(ctx.tables_dir, ctx.figures_dir, ctx.run.figures_dir())
     metrics = run_eda(ctx.clean, ctx.tagged, exposure, out)
     ctx.run.write_metrics("eda", metrics)
+
+
+def _population_split(findings: pd.DataFrame, ctx: Context) -> pd.DataFrame:
+    """Tag each finding with whether its entry is in the clean population, and that entry's split."""
+    splits = ctx.splits.set_index("entry_id")["split"]
+    out = findings.copy()
+    out["split"] = out["entry_id"].map(splits).fillna("")
+    out["in_clean_population"] = out["split"] != ""
+    burst = set(
+        ctx.tagged["journal_entries"].loc[ctx.tagged["journal_entries"]["harness_burst_day"], "entry_id"]
+    )
+    out.loc[(out["entry_id"] == ""), "split"] = "population-level"
+    out.loc[out["entry_id"].isin(burst), "split"] = "burst day"
+    return out
+
+
+def rules(ctx: Context) -> None:
+    """Rule registry table, and Layer 1 run on the recorded ledger: the natural findings."""
+    from ledgeraudit.layer1.base import LedgerView
+    from ledgeraudit.layer1.engine import run_layer1
+    from ledgeraudit.layer1.tds import tds03_sensitivity
+    from ledgeraudit.registry import load_registry, registry_table
+
+    registry = load_registry()
+    result = run_layer1(ctx.tagged, registry)
+    findings = _population_split(result.findings, ctx)
+    out_dir = ctx.outputs / "findings"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    findings.to_parquet(out_dir / "layer1_natural.parquet", index=False)
+    findings.to_csv(out_dir / "layer1_natural.csv", index=False)
+    by_rule = findings.pivot_table(
+        index="rule_id", columns="split", values="finding_id", aggfunc="count", fill_value=0
+    )
+    coverage = result.coverage.merge(by_rule, left_on="rule_id", right_index=True, how="left").fillna(0)
+    for col in ("train", "validation", "test", "burst day", "population-level"):
+        if col not in coverage:
+            coverage[col] = 0
+    for col in ("train", "validation", "test", "burst day", "population-level"):
+        coverage[col] = coverage[col].astype("int64")
+    coverage["clean_population"] = coverage[["train", "validation", "test"]].sum(axis=1).astype("int64")
+    table = coverage[
+        [
+            "rule_id",
+            "severity",
+            "verification",
+            "basis",
+            "testable_on_dataset",
+            "records_evaluated",
+            "findings",
+            "clean_population",
+            "train",
+            "validation",
+            "test",
+            "burst day",
+            "population-level",
+            "note",
+        ]
+    ].rename(columns={"findings": "findings_full_export"})
+    write_table(
+        table,
+        ctx.tables_dir,
+        "layer1_natural_findings",
+        "Layer 1 on the recorded export (no injections): findings per rule, full export and clean population "
+        "by split. Findings, not labels.",
+    )
+    reg = registry_table(registry)
+    write_table(
+        reg,
+        ctx.tables_dir,
+        "rule_registry",
+        "Rule registry: source, verification status, effective period and testability on the dataset",
+    )
+    tax = ctx.cfg["tax"]
+    sens = tds03_sensitivity(
+        LedgerView(ctx.tagged), tax["contract_tds_threshold_paisa"], tax["contract_aggregation_days"]
+    )
+    write_table(
+        pd.DataFrame([{"reading": k, "payments": v} for k, v in sens.items()]),
+        ctx.tables_dir,
+        "tds03_interpretation_sensitivity",
+        "ITA s.89 (interpretive): goods payments without TDS above Rs 50,000 under different readings of "
+        "'contract', full export",
+    )
+    ctx.run.write_metrics(
+        "layer1_natural",
+        {
+            "findings_full_export": table.set_index("rule_id")["findings_full_export"].to_dict(),
+            "findings_clean_population": table.set_index("rule_id")["clean_population"].to_dict(),
+            "tds03_sensitivity": sens,
+            "rules": len(registry),
+            "not_testable": sorted(r for r, rule in registry.items() if not rule.testable_on_dataset),
+        },
+    )

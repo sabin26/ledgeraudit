@@ -250,7 +250,7 @@ class Finding:
 
 
 def _finding_id(parts: pd.DataFrame) -> pd.Series:
-    joined = parts.astype("str").agg("|".join, axis=1)
+    joined = parts.astype("str").fillna("").agg("|".join, axis=1)
     return joined.map(lambda s: hashlib.sha256(s.encode()).hexdigest()[:16]).astype("str")
 
 
@@ -285,8 +285,8 @@ def make_findings(rule: Rule, rows: pd.DataFrame, *, version: RuleVersion | None
     )
     out["amount_paisa"] = amount.astype("int64")
     out["amount_npr"] = npr_series(out["amount_paisa"])
-    out["expected"] = rows["expected"].astype("str")
-    out["observed"] = rows["observed"].astype("str")
+    out["expected"] = rows["expected"].astype("str").fillna("")
+    out["observed"] = rows["observed"].astype("str").fillna("")
     evidence = rows["evidence"]
     out["evidence"] = evidence.map(
         lambda e: e if isinstance(e, str) else json.dumps(e, sort_keys=True, default=str)

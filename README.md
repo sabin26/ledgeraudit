@@ -24,6 +24,7 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 |---|---|
 | `baseline` | the 39 baseline checks, screening facts, cleaning log, split sizes |
 | `eda` | exploratory figures and tables of the clean population and the cleaning |
+| `rules` | the rule registry table and Layer 1 on the recorded export (natural findings) |
 
 Notebooks in `notebooks/` are thin wrappers around the same package functions.
 

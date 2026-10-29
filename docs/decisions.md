@@ -129,3 +129,37 @@ Numbers quoted as evidence come from the pipeline outputs named in the entry.
   buyer's registration number, both official Nepali text, with working translations.
 - **Reason.** The VAT Rules (which prescribe invoice contents) are not in the local sources; the procedure is
   official, in force before FY 2083/84, and states both requirements.
+
+## Phase 4: Layer 1
+
+### D-16 Findings name the journal entry they implicate
+- **Decision.** Every rule drills down to the entity that breaks it and, where one exists, to its journal entry
+  (e.g. L1-VAT-04 compares each invoice or credit-note entry's 2100 posting with its register VAT before the
+  per-period total; L1-AR-01 and L1-STK-01 compare each entry's 1100 / 1200 / 5000 posting with the documents
+  it posts). Period-, cell- and control-account-level findings are kept but carry no entry.
+- **Reason.** The unit of analysis is the journal entry (§3.4); a period-level mismatch alone cannot say which
+  entry to review.
+
+### D-17 L1-PRC-01 accepts either list price in force
+- **Decision.** A line passes if its unit price equals the retail or the wholesale price in force at issue.
+- **Alternatives.** Require retail for the walk-in customer and wholesale for named customers.
+- **Reason.** The prescribed wording is "(retail or wholesale)"; in the export the stricter reading also holds
+  for every line, so the choice changes no natural finding, and the lenient reading cannot create a false
+  positive from a legitimate price-list choice.
+
+### D-18 L1-TDS-03 reads "contract" as the purchase order
+- **Decision.** Goods payments are aggregated per purchase order over the past 10 days (s.89(2)); the
+  per-supplier reading is reported as a sensitivity (`outputs/tables/tds03_interpretation_sensitivity.*`).
+- **Evidence.** 493 payments exceed Rs 50,000 on their own and per purchase order; 520 under the per-supplier
+  reading. All are `interpretive`, low severity, and never labels.
+
+### D-19 L1-NUM-01 starts every series at 1
+- **Decision.** Each invoice and credit-note series must run 1, 2, 3 ... in the fiscal year; a missing first
+  number counts as a gap.
+- **Reason.** Procedure cl. 6.2(ख)–(ग) requires numbering from 1 each fiscal year per billing outlet; the export
+  starts every series at 1.
+
+### D-20 Pandas 3 empty-frame assignment
+- **Decision.** Never `assign` a full-length Series to a filtered frame; assign the filtered Series.
+- **Evidence.** Under pandas 3.1, `frame[empty_mask].assign(col=full_series)` adopts the Series' index and
+  invents rows; this produced 50,583 spurious L1-ACC-01 findings during development before the fix and a test.
