@@ -83,3 +83,13 @@ def baseline(ctx: Context) -> None:
         metrics["clean_entries"],
         metrics["split_entries"],
     )
+
+
+def eda(ctx: Context) -> None:
+    """Figures and tables describing the clean population and the cleaning itself."""
+    from ledgeraudit.report.eda import EdaOutputs, run_eda
+
+    exposure = base.credit_exposure(ctx.tagged)
+    out = EdaOutputs(ctx.tables_dir, ctx.figures_dir, ctx.run.figures_dir())
+    metrics = run_eda(ctx.clean, ctx.tagged, exposure, out)
+    ctx.run.write_metrics("eda", metrics)

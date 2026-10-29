@@ -22,10 +22,11 @@ def _steps() -> dict[str, StepFn]:
 
     return {
         "baseline": steps.baseline,
+        "eda": steps.eda,
     }
 
 
-ORDER: tuple[str, ...] = ("baseline",)
+ORDER: tuple[str, ...] = ("baseline", "eda")
 
 
 def main(argv: list[str] | None = None) -> int:

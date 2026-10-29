@@ -2,13 +2,16 @@
 UV ?= uv
 RUN = $(UV) run --frozen ledgeraudit
 
-.PHONY: setup baseline all check test lint typecheck clean-outputs
+.PHONY: setup baseline eda all check test lint typecheck clean-outputs
 
 setup:
 	$(UV) sync --frozen
 
 baseline:
 	$(RUN) baseline
+
+eda:
+	$(RUN) eda
 
 all:
 	$(RUN) all

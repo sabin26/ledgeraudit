@@ -23,6 +23,9 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 | step | what it writes |
 |---|---|
 | `baseline` | the 39 baseline checks, screening facts, cleaning log, split sizes |
+| `eda` | exploratory figures and tables of the clean population and the cleaning |
+
+Notebooks in `notebooks/` are thin wrappers around the same package functions.
 
 Outputs go to `outputs/` (git-ignored): `tables/` (CSV, LaTeX, Markdown), `figures/` (PNG 300 dpi and
 SVG), and one record per invocation in `outputs/runs/<timestamp>_<git-short-hash>/` with the resolved
