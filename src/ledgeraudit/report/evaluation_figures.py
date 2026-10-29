@@ -152,7 +152,7 @@ def sampling_figure(detail: pd.DataFrame, comparison: pd.DataFrame, ctx: Context
         ax.yaxis.set_major_formatter(PercentFormatter(1.0))
         ax.set_title(f"At {effort}", loc="left")
     axes[0].set_ylabel("Violation recall per replicate")
-    axes[0].legend(loc="lower left")
+    axes[0].legend(loc="center left")
     _save(
         fig,
         ctx,
@@ -163,7 +163,8 @@ def sampling_figure(detail: pd.DataFrame, comparison: pd.DataFrame, ctx: Context
 
 
 def recall_at_k_curve(worlds: list[EvalWorld], amounts: list[pd.DataFrame], settings: Settings, ctx: Context) -> None:
-    ks = [25, 50, 100, 177, 250, 400, 600, 800]
+    effort = round(float(np.mean([sampling.effort(a, settings.per_month) for a in amounts])))
+    ks = sorted({25, 50, 100, effort, 250, 400, 600, 800})
     fw, att = [], []
     for k in ks:
         fw.append(np.mean([recall_at_k(w, k).mean() for w in worlds]))
@@ -178,8 +179,8 @@ def recall_at_k_curve(worlds: list[EvalWorld], amounts: list[pd.DataFrame], sett
     fig, ax = new_figure(6.4, 4.0)
     ax.plot(ks, fw, color=CATEGORICAL[0], marker="o", label="framework (ranked review)")
     ax.plot(ks, att, color=CATEGORICAL[1], marker="o", label="attribute sampling")
-    ax.axvline(177, color="#c3c2b7", linewidth=1)
-    ax.text(182, 0.03, "NSA 530 effort", fontsize=7.5, color=INK_SECONDARY)
+    ax.axvline(effort, color="#c3c2b7", linewidth=1)
+    ax.text(effort + 8, 0.97, f"NSA 530 effort ({effort} per replicate)", fontsize=7.5, color=INK_SECONDARY, va="top")
     ax.set_xlabel("Review effort k (items reviewed per replicate)")
     ax.set_ylabel("Violation recall")
     ax.yaxis.set_major_formatter(PercentFormatter(1.0))
@@ -265,6 +266,7 @@ def robustness_figure(table: pd.DataFrame, ctx: Context) -> None:
         markersize=5,
     )
     ax.axvline(0.70, color=STATUS["critical"], linewidth=1)
+    ax.text(0.702, len(table) - 0.6, "H1: 0.70", fontsize=7.5, color=INK_SECONDARY, va="bottom")
     ax.set_yticks(y, labels)
     ax.invert_yaxis()
     ax.grid(axis="y", visible=False)
@@ -278,4 +280,22 @@ def robustness_figure(table: pd.DataFrame, ctx: Context) -> None:
         "robustness",
         "Framework recall under changed injection rate, magnitude, training seed and with the "
         "burst days kept. Source: hybrid dataset, robustness worlds.",
+    )
+
+
+def runtime_figure(runtime: pd.DataFrame, ctx: Context) -> None:
+    fig, ax = new_figure(6.4, 3.4)
+    data = runtime.iloc[::-1]
+    ax.barh(data["step"], data["seconds"] / 60, height=0.6, color=CATEGORICAL[0])
+    for y, seconds in enumerate(data["seconds"]):
+        ax.text(seconds / 60, y, f" {seconds / 60:.1f}", va="center", fontsize=7.5, color=INK_SECONDARY)
+    ax.set_xlabel("Minutes")
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", visible=True)
+    ax.set_title("Runtime per pipeline step", loc="left")
+    _save(
+        fig,
+        ctx,
+        "runtime",
+        "Wall-clock minutes per pipeline step on one laptop (fixed n_jobs); source: run records in outputs/runs/.",
     )

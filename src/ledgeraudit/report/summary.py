@@ -1,0 +1,351 @@
+"""`outputs/results_summary.md`: the computed numbers, each with the table or figure it comes from and the run
+that produced it. Facts only; every value is read from the step outputs."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+SUBTLE = ("V24", "V25", "V26", "V27", "V28", "V29", "V30")
+
+
+def latest_run(outputs: Path, metric: str) -> str:
+    """The most recent run directory that recorded `metric` (run ids sort by UTC timestamp)."""
+    runs = sorted(p.parent.parent.name for p in (outputs / "runs").glob(f"*/metrics/{metric}.json"))
+    return runs[-1] if runs else "not run"
+
+
+STEPS = ("baseline", "eda", "rules", "analytics", "inject", "features", "train", "evaluate", "explain", "tableau")
+
+
+def step_timings(outputs: Path, current: dict[str, float]) -> dict[str, float]:
+    """Seconds per step: from this invocation when it ran the step, otherwise from the latest run that did."""
+    out: dict[str, float] = {}
+    for step in STEPS:
+        if step in current:
+            out[step] = current[step]
+            continue
+        for path in sorted((outputs / "runs").glob("*/metrics/runtime.json"), reverse=True):
+            seconds = json.loads(path.read_text(encoding="utf-8"))["seconds"]
+            if step in seconds:
+                out[step] = float(seconds[step])
+                break
+    return out
+
+
+def _metrics(outputs: Path, metric: str) -> dict[str, Any]:
+    run = latest_run(outputs, metric)
+    path = outputs / "runs" / run / "metrics" / f"{metric}.json"
+    return dict(json.loads(path.read_text(encoding="utf-8"))) if path.exists() else {}
+
+
+def _md(frame: pd.DataFrame, digits: int = 3) -> str:
+    def cell(v: object) -> str:
+        if isinstance(v, bool):
+            return "yes" if v else "no"
+        if isinstance(v, float):
+            if pd.isna(v):
+                return "n/a"
+            return f"{v:,.0f}" if v.is_integer() and abs(v) >= 10 else f"{v:,.{digits}f}"
+        if isinstance(v, int):
+            return f"{v:,}"
+        return str(v).replace("|", "/")
+
+    head = "| " + " | ".join(frame.columns) + " |"
+    rule = "|" + "|".join("---" for _ in frame.columns) + "|"
+    body = ["| " + " | ".join(cell(v) for v in row) + " |" for row in frame.itertuples(index=False)]
+    return "\n".join([head, rule, *body])
+
+
+def _ci(row: Any, value: str, low: str, high: str, digits: int = 3) -> str:
+    return f"{row[value]:.{digits}f} (95 % CI {row[low]:.{digits}f}-{row[high]:.{digits}f})"
+
+
+def _source(*paths: str) -> str:
+    return "Source: " + ", ".join(f"`{p}`" for p in paths) + "."
+
+
+def build(outputs: Path, timings: dict[str, float]) -> str:
+    t = outputs / "tables"
+
+    def table(name: str) -> pd.DataFrame:
+        return pd.read_csv(t / f"{name}.csv")
+
+    runs = {
+        step: latest_run(outputs, step)
+        for step in ("baseline", "eda", "layer1_natural", "layer2_natural", "inject", "train", "evaluate", "explain")
+    }
+    ev = _metrics(outputs, "evaluate")
+    main = table("main_metrics").set_index("detector")
+    fw = main.loc["framework"]
+    lines: list[str] = [
+        "# Results summary",
+        "",
+        "All numbers below are computed on a hybrid dataset: a system-generated simulated SME ledger (FY 2083/84, "
+        "a fictitious hardware trader with three branches) with researcher-injected violations. They are not "
+        "results on real SME data. Test metrics are means over 10 independent injection replicates of the test "
+        "split (BS months 1-3) with 95 % replicate-stratified bootstrap CIs; models, calibration and thresholds "
+        "were fixed on train and validation before the test evaluation (`docs/analysis_plan.md`).",
+        "",
+        "## Runs",
+        "",
+        _md(pd.DataFrame({"output": list(runs), "run_id": list(runs.values())})),
+        "",
+        "Run directories are under `outputs/runs/<run_id>/` (config, package versions, seeds, metrics).",
+        "",
+    ]
+
+    # Data
+    split = table("split_summary")
+    base = _metrics(outputs, "baseline")
+    lines += [
+        "## Data",
+        "",
+        f"- Baseline integrity checks passed: {base.get('baseline_passed', 'n/a')} of "
+        f"{base.get('baseline_checks', 'n/a')}. " + _source("outputs/tables/baseline_checks.csv"),
+        "- Clean population by split: "
+        + "; ".join(
+            f"{r['split']} {int(r['entries']):,} entries ({r['first']} to {r['last']})"
+            for r in split.to_dict("records")
+        )
+        + ". "
+        + _source("outputs/tables/split_summary.csv", "outputs/tables/cleaning_log.csv"),
+        "",
+    ]
+
+    # H1
+    h1 = ev.get("h1", {})
+    comp = table("sampling_comparison")
+    comp_view = comp[["design", "effort", "review_items_per_replicate", "framework_recall", "sampling_recall"]].copy()
+    comp_view["difference (95 % CI)"] = [
+        f"{r.difference:.3f} ({r.difference_ci_low:.3f}-{r.difference_ci_high:.3f})" for r in comp.itertuples()
+    ]
+    lines += [
+        "## H1: framework vs periodic sampling (RQ1)",
+        "",
+        f"- **(i) Recall on injected violations:** {_ci(fw, 'violation_recall', 'recall_ci_low', 'recall_ci_high')}; "
+        f"across-replicate SD {fw['recall_replicate_sd']:.3f}. Threshold 0.70: "
+        f"{'met' if h1.get('condition_i_recall_above_0.70') else 'not met'}. "
+        + _source("outputs/tables/main_metrics.csv"),
+        "- **(ii) Equal review effort** (NSA 530 sampling: n = 59 per BS month; every sampled violation counted as "
+        "found):",
+        "",
+        _md(comp_view),
+        "",
+        f"  Condition (ii) {'met' if h1.get('condition_ii_beats_sampling_at_equal_effort') else 'not met'} "
+        "(every difference CI above 0 required). "
+        + _source(
+            "outputs/tables/sampling_comparison.csv",
+            "outputs/figures/framework_vs_sampling.png",
+            "outputs/figures/recall_at_k.png",
+        ),
+        f"- **Verdict:** H1 {h1.get('verdict', 'not evaluated')}.",
+    ]
+    per_type_s = table("per_type_sampling")
+    lines.append(
+        "- Per type, framework at its operating point vs attribute sampling at the same effort (one-sided bootstrap "
+        f"p, Holm over {len(per_type_s)} types): framework recall significantly higher for "
+        f"{int(per_type_s['significant_after_holm'].sum())} of {len(per_type_s)} types; smallest difference "
+        f"{per_type_s['difference'].min():.3f} "
+        f"({per_type_s['violation_type'].iloc[int(per_type_s['difference'].to_numpy().argmin())]}). "
+        + _source("outputs/tables/per_type_sampling.csv")
+    )
+    lines.append("")
+
+    # Layers
+    rows = [
+        "L1",
+        "L2",
+        "L1+L2",
+        "L3 (framework model at tau)",
+        "framework",
+        "framework, secondary rules downgraded",
+        "isolation_forest",
+        "ecod",
+        "logistic_regression",
+        "xgboost",
+        "if_xgboost",
+        "xgboost_integrated",
+        "xgboost_no_kind",
+    ]
+    view = pd.DataFrame(
+        {
+            "detector": rows,
+            "violation recall (95 % CI)": [
+                _ci(main.loc[r], "violation_recall", "recall_ci_low", "recall_ci_high") for r in rows
+            ],
+            "entry precision": [main.loc[r, "entry_precision"] for r in rows],
+            "entry F1": [main.loc[r, "entry_f1"] for r in rows],
+            "FP per 1,000 negatives": [main.loc[r, "fp_per_1000_negatives"] for r in rows],
+            "PR-AUC": [main.loc[r, "pr_auc"] if "pr_auc" in main.columns else float("nan") for r in rows],
+        }
+    )
+    layer = table("per_layer_recall")
+    types = table("per_type_recall")
+    subtle = types[types["violation_type"].isin(SUBTLE)]
+    subtle_view = subtle[["violation_type", "instances", "L1+L2", "xgboost", "xgboost_integrated", "framework"]].copy()
+    subtle_view["framework 95 % CI"] = [
+        f"{r.framework_ci_low:.3f}-{r.framework_ci_high:.3f}" for r in subtle.itertuples()
+    ]
+    lines += [
+        "## Per-layer contributions and ablations",
+        "",
+        _md(view),
+        "",
+        _source("outputs/tables/main_metrics.csv", "outputs/figures/ablations.png", "outputs/figures/pr_curves.png"),
+        "",
+        "Recall by the layer each violation type targets:",
+        "",
+        _md(layer),
+        "",
+        _source("outputs/tables/per_layer_recall.csv", "outputs/figures/per_type_recall_by_layer.png"),
+        "",
+        "Subtle types (V24-V30, no deterministic rule by design):",
+        "",
+        _md(subtle_view),
+        "",
+        f"Mean framework recall over the subtle types: {subtle['framework'].mean():.3f}. "
+        + _source("outputs/tables/per_type_recall.csv"),
+        "",
+    ]
+    calib = table("calibration_test")
+    lines += [
+        "## Calibration (test replicates)",
+        "",
+        _md(calib, 5),
+        "",
+        _source("outputs/tables/calibration_test.csv", "outputs/figures/calibration.png"),
+        "",
+    ]
+
+    # False positives
+    clean = ev.get("clean_world", {})
+    fp_cases = table("clean_fp_cases")
+    drivers = fp_cases.groupby(["document_kind", "other_findings"]).size().reset_index(name="entries")
+    drivers = drivers.sort_values("entries", ascending=False, kind="stable")
+    artefacts = table("clean_fp_shap_features")
+    lines += [
+        "## False-positive burden",
+        "",
+        f"- Uninjected clean world, test split ({clean.get('entries', 0):,} entries): "
+        f"{clean.get('framework_flags', 0)} framework flags = "
+        f"{clean.get('framework_fp_per_1000', float('nan')):.2f} per 1,000 entries; decision "
+        f"rules {clean.get('rule_flags', 0)}, Layer 3 {clean.get('l3_flags', 0)}. "
+        + _source("outputs/tables/clean_false_positives.csv"),
+        "- Injected test replicates: "
+        + _ci(fw, "fp_per_1000_negatives", "fp_per_1000_negatives_ci_low", "fp_per_1000_negatives_ci_high", 2)
+        + " "
+        "false positives per 1,000 negative entries. " + _source("outputs/tables/main_metrics.csv"),
+        "- Clean-world false positives by document kind and the non-flagging findings on the same entry:",
+        "",
+        _md(drivers),
+        "",
+        "- Features most often among the five largest positive SHAP contributions of those false positives:",
+        "",
+        _md(artefacts.head(8), 3),
+        "",
+        _source(
+            "outputs/tables/clean_fp_cases.csv",
+            "outputs/tables/clean_fp_shap_features.csv",
+            "outputs/tables/error_false_positives.csv",
+        ),
+        "",
+        "Natural findings on the recorded export (case studies; findings, never labels):",
+        "",
+        _md(table("natural_case_studies")),
+        "",
+        _source("outputs/tables/natural_case_studies.csv", "outputs/tables/tds03_interpretation_sensitivity.csv"),
+        "",
+    ]
+
+    # Robustness
+    if (t / "robustness.csv").exists():
+        lines += [
+            "## Robustness",
+            "",
+            _md(table("robustness")),
+            "",
+            _source("outputs/tables/robustness.csv", "outputs/figures/robustness.png"),
+            "",
+        ]
+    if (t / "leave_one_type_out.csv").exists():
+        loto = table("leave_one_type_out")
+        lines += [
+            "Leave-one-type-out (framework model trained without the type):",
+            "",
+            _md(loto),
+            "",
+            _source("outputs/tables/leave_one_type_out.csv"),
+            "",
+        ]
+
+    # H2
+    ex = _metrics(outputs, "explain")
+    lines += [
+        "## H2: transparent vs opaque outputs (RQ2)",
+        "",
+        "H2 is assessed on the artefact: no human participants took part. Both conditions are built from the "
+        "same predictions on the 10 test replicates. Traceability, source coverage, explanation availability and "
+        "uncertainty language are absent from the opaque output by its definition (entity and score only).",
+        "",
+        _md(table("rubric_scores")),
+        "",
+        f"- TreeSHAP check: largest |pred_contribs - shap.TreeExplainer| = "
+        f"{ex.get('pred_contribs_vs_shap_max_abs_diff', float('nan')):.2e}.",
+        _source(
+            "outputs/tables/rubric_scores.csv",
+            "outputs/tables/shap_stability.csv",
+            "outputs/tables/shap_fidelity.csv",
+            "outputs/figures/shap_beeswarm.png",
+            "outputs/figures/shap_stability_heatmap.png",
+            "outputs/figures/shap_fidelity.png",
+        ),
+        "",
+    ]
+
+    # Leakage check
+    lines += [
+        "## Injection distinguishability",
+        "",
+        _md(table("distinguishability")),
+        "",
+        _source("outputs/tables/distinguishability.csv"),
+        "",
+    ]
+
+    # Rules
+    reg = table("rule_registry")
+    current = reg.sort_values("version").drop_duplicates("rule_id", keep="last")
+    not_testable = reg[~reg["testable_on_dataset"].astype(bool)][["rule_id", "version", "title", "testable_reason"]]
+    status = current[current["verification"] != "verified"][["rule_id", "title", "verification", "severity"]]
+    status = status.sort_values(["verification", "rule_id"], kind="stable")
+    lines += [
+        "## Rules not testable on the dataset",
+        "",
+        _md(not_testable),
+        "",
+        "## Rules with secondary, interpretive or unverified sources",
+        "",
+        _md(status),
+        "",
+        "Interpretive rules are low severity and never flag on their own; `secondary` identity checks keep their "
+        'severity (`docs/decisions.md` D-12); the sensitivity row "framework, secondary rules downgraded" is above. '
+        + _source("outputs/tables/rule_registry.csv", "docs/rule_sources.md"),
+        "",
+    ]
+
+    # Runtime
+    if timings:
+        rt = pd.DataFrame({"step": list(timings), "seconds": list(timings.values())})
+        lines += [
+            "## Runtime",
+            "",
+            _md(rt, 1),
+            "",
+            _source("outputs/tables/runtime.csv", "outputs/figures/runtime.png"),
+            "",
+        ]
+    return "\n".join(lines).rstrip() + "\n"

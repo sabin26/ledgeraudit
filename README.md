@@ -31,6 +31,8 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 | `train` | Isolation Forest, ECOD, logistic regression and XGBoost on train; calibration and thresholds on validation |
 | `evaluate` | test-replicate metrics with CIs, the sampling baseline and H1 verdict, ablations, robustness, error analysis |
 | `explain` | SHAP, stability and fidelity, transparent vs opaque outputs and the H2 rubric, false-positive analysis |
+| `tableau` | tidy CSV extracts for the dashboard in `outputs/tableau/` (`docs/tableau_dashboard_spec.md`) |
+| `report` | `outputs/findings/findings.*`, `violation_report.html`, ablation and runtime tables, `outputs/results_summary.md` |
 
 Notebooks in `notebooks/` are thin wrappers around the same package functions.
 

@@ -30,10 +30,24 @@ def _steps() -> dict[str, StepFn]:
         "train": steps.train,
         "evaluate": steps.evaluate,
         "explain": steps.explain,
+        "tableau": steps.tableau,
+        "report": steps.report,
     }
 
 
-ORDER: tuple[str, ...] = ("baseline", "eda", "rules", "analytics", "inject", "features", "train", "evaluate", "explain")
+ORDER: tuple[str, ...] = (
+    "baseline",
+    "eda",
+    "rules",
+    "analytics",
+    "inject",
+    "features",
+    "train",
+    "evaluate",
+    "explain",
+    "tableau",
+    "report",
+)
 
 
 def main(argv: list[str] | None = None) -> int:
