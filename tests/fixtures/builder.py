@@ -1178,6 +1178,10 @@ class MiniLedger:
     # ----------------------------------------------------------------- finishing
     def _derived(self) -> None:
         r = self.rows
+        # The system numbers vouchers in posting order.
+        r["journal_entries"].sort(key=lambda e: e["entered_at_utc"])
+        for number, entry in enumerate(r["journal_entries"], start=1):
+            entry["voucher_seq"] = str(number)
         r["receivable_balances"] = []
         for number, info in self.invoices.items():
             total, settled = info["total"], self.settled.get(number, 0)

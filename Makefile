@@ -2,7 +2,7 @@
 UV ?= uv
 RUN = $(UV) run --frozen ledgeraudit
 
-.PHONY: setup baseline eda rules all check test lint typecheck clean-outputs
+.PHONY: setup baseline eda rules analytics all check test lint typecheck clean-outputs
 
 setup:
 	$(UV) sync --frozen
@@ -15,6 +15,9 @@ eda:
 
 rules:
 	$(RUN) rules
+
+analytics:
+	$(RUN) analytics
 
 all:
 	$(RUN) all

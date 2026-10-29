@@ -163,3 +163,50 @@ Numbers quoted as evidence come from the pipeline outputs named in the entry.
 - **Decision.** Never `assign` a full-length Series to a filtered frame; assign the filtered Series.
 - **Evidence.** Under pandas 3.1, `frame[empty_mask].assign(col=full_series)` adopts the Series' index and
   invents rows; this produced 50,583 spurious L1-ACC-01 findings during development before the fix and a test.
+
+## Phase 5: Layer 2
+
+### D-21 Threat model for the audit trail and its checkpoints
+- **Decision.** Non-audit violations are recorded contemporaneously: the injector writes plausible audit events
+  and re-hashes the chain from the edit point, as an insider with database access would at the time. The
+  auditor's daily checkpoints are then taken from that chain. Only the audit-tamper types (V18 naive edit,
+  V19 deleted `journal.commit`, V20 full re-hash) alter an already-checkpointed day.
+- **Alternatives.** Checkpoints taken from the clean chain before any injection.
+- **Reason.** With pre-injection checkpoints every re-chained non-audit injection would also break an anchor, so
+  Layer 2 would catch everything and inflate recall, contradicting the requirement that only the audit-tamper
+  types leave a broken or unanchored chain.
+
+### D-22 Checkpoints localise a full re-hash to the day, not the entry
+- **Decision.** L2-AT-02 re-hashes each day's current events from the previous day's *anchored* head, using the
+  anchored sequence numbers, and compares the result with that day's anchor. A day whose content changed
+  (edit, insertion, deletion) fails; days that were only re-chained or renumbered after an earlier edit pass.
+  The finding is an audit-trail segment (one review item: compare the day with the off-system log), listing
+  the entries in the segment as evidence, but it does not flag those entries individually.
+- **Alternatives.** Compare chain heads only (after the first edit every later day mismatches, so later
+  tampering cannot be localised); flag every entry of the day.
+- **Consequence for evaluation (pre-registered).** A V20 violation counts as detected at violation level when
+  its day is flagged. At entry level the segment flags no entry. A sensitivity analysis counts each segment as
+  every entry in it.
+
+### D-23 L2-DUP-01 keys on supplier and branch
+- **Decision.** Duplicate payments: same supplier, same branch, same amount within 7 days under a different
+  reference, or a document whose allocations exceed its payable total. Splits: at least two items for the same
+  supplier and branch within 10 days, each 85-100 % of Rs 50,000, together above it.
+- **Evidence.** Keyed on supplier only, rent of NPR 45,000 paid on the same day to the same landlord for Pokhara
+  and Butwal would be a duplicate and a split; with the branch key the only natural hit is two different bills
+  of NPR 8,350.46 from S0004 paid at Butwal two days apart, a genuine false positive of the classic test that
+  is kept and reported.
+
+### D-24 Statistical analytics use the clean population
+- **Decision.** L2-AN-01 expectations and L2-BEN-01 profiles are computed on the clean population only; the
+  integrity and chronology checks read the complete recorded ledger (D-04).
+- **Evidence.** With burst days included, cash in Falgun 2083 (two burst days) exceeded its expectation by a
+  factor of five and 9 Benford groups failed; on the clean population, 18 NSA 520 cells and 3 Benford groups are
+  flagged, mostly in Asar 2084, which has only 3 clean days.
+
+### D-25 Materiality benchmark
+- **Decision.** Overall materiality is 0.5 % of revenue annualised from the clean train days (the lower end of
+  the 0.5-1 % range, for a profit-oriented trader with thin data); performance materiality 60 %; clearly
+  trivial 5 % of overall. Entries above performance materiality are a risk indicator only.
+- **Evidence.** `outputs/tables/materiality.*`: overall NPR 7.12 m, performance NPR 4.27 m, clearly trivial
+  NPR 0.36 m. All 892 entries above performance materiality are train-period stock purchases and payments.

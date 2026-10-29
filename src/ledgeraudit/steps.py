@@ -10,6 +10,8 @@ from ledgeraudit import baseline as base
 from ledgeraudit import clean as cleaning
 from ledgeraudit import split
 from ledgeraudit.context import Context
+from ledgeraudit.layer2.analytics import Reference
+from ledgeraudit.registry import Rule
 from ledgeraudit.report.tables import write_table
 
 log = logging.getLogger(__name__)
@@ -184,5 +186,88 @@ def rules(ctx: Context) -> None:
             "tds03_sensitivity": sens,
             "rules": len(registry),
             "not_testable": sorted(r for r, rule in registry.items() if not rule.testable_on_dataset),
+        },
+    )
+
+
+def reference_for(ctx: Context, tables: dict[str, pd.DataFrame], registry: dict[str, Rule]) -> Reference:
+    """Train-month statistics (materiality, account-pair rarity, NSA 520 expectations) from a world."""
+    from ledgeraudit.layer1.base import LedgerView
+    from ledgeraudit.layer2.analytics import build_reference
+
+    train = set(ctx.splits.loc[ctx.splits["split"] == "train", "entry_id"])
+    return build_reference(LedgerView(tables), train, registry)
+
+
+def analytics(ctx: Context) -> None:
+    """Layer 2 on the recorded ledger: integrity, chronology and NSA analytics (natural findings)."""
+    from ledgeraudit.layer2.engine import run_layer2
+    from ledgeraudit.layer2.integrity import checkpoints
+    from ledgeraudit.registry import load_registry
+
+    registry = load_registry()
+    reference = reference_for(ctx, ctx.tagged, registry)
+    anchors = checkpoints(ctx.tagged["audit_events"])
+    population = set(ctx.clean["journal_entries"]["entry_id"])
+    result = run_layer2(ctx.tagged, registry, reference, anchors, population)
+    findings = _population_split(result.findings, ctx)
+    out_dir = ctx.outputs / "findings"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    findings.to_parquet(out_dir / "layer2_natural.parquet", index=False)
+    findings.to_csv(out_dir / "layer2_natural.csv", index=False)
+    by_rule = findings.pivot_table(
+        index="rule_id", columns="split", values="finding_id", aggfunc="count", fill_value=0
+    )
+    table = result.coverage.merge(by_rule, left_on="rule_id", right_index=True, how="left").fillna(0)
+    for col in ("train", "validation", "test", "burst day", "population-level"):
+        table[col] = table[col].astype("int64") if col in table else 0
+    table = table[
+        [
+            "rule_id",
+            "category",
+            "severity",
+            "records_evaluated",
+            "findings",
+            "train",
+            "validation",
+            "test",
+            "burst day",
+            "population-level",
+            "note",
+        ]
+    ].rename(columns={"findings": "findings_full_export"})
+    write_table(
+        table,
+        ctx.tables_dir,
+        "layer2_natural_findings",
+        "Layer 2 on the recorded export (no injections): findings per analytic. Statistical analytics use "
+        "the clean population; integrity checks read the full chain. Findings, not labels.",
+    )
+    ref = reference
+    materiality = pd.DataFrame(
+        [
+            {"measure": "train-period net revenue (NPR)", "value": ref.notes["train_revenue_paisa"] / 100},
+            {"measure": "clean train days", "value": ref.notes["train_days"]},
+            {"measure": "annualised revenue (NPR)", "value": ref.notes["annualised_revenue_paisa"] / 100},
+            {
+                "measure": "overall materiality, 0.5 % of revenue (NPR)",
+                "value": ref.overall_materiality / 100,
+            },
+            {"measure": "performance materiality, 60 % (NPR)", "value": ref.performance_materiality / 100},
+            {"measure": "clearly trivial, 5 % (NPR)", "value": ref.clearly_trivial / 100},
+        ]
+    )
+    write_table(
+        materiality,
+        ctx.tables_dir,
+        "materiality",
+        "NSA 320 materiality from the train months (benchmark: 0.5 % of annualised revenue)",
+        digits=2,
+    )
+    ctx.run.write_metrics(
+        "layer2_natural",
+        {
+            "findings_full_export": table.set_index("rule_id")["findings_full_export"].to_dict(),
+            "materiality_npr": dict(zip(materiality["measure"], materiality["value"], strict=True)),
         },
     )
