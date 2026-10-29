@@ -180,7 +180,7 @@ def recall_at_k_curve(worlds: list[EvalWorld], amounts: list[pd.DataFrame], sett
     ax.plot(ks, fw, color=CATEGORICAL[0], marker="o", label="framework (ranked review)")
     ax.plot(ks, att, color=CATEGORICAL[1], marker="o", label="attribute sampling")
     ax.axvline(effort, color="#c3c2b7", linewidth=1)
-    ax.text(effort + 8, 0.97, f"NSA 530 effort ({effort} per replicate)", fontsize=7.5, color=INK_SECONDARY, va="top")
+    ax.text(effort + 8, 0.5, f"NSA 530 effort ({effort} per replicate)", fontsize=7.5, color=INK_SECONDARY, va="center")
     ax.set_xlabel("Review effort k (items reviewed per replicate)")
     ax.set_ylabel("Violation recall")
     ax.yaxis.set_major_formatter(PercentFormatter(1.0))

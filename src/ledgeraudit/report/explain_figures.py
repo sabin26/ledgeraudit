@@ -36,7 +36,11 @@ def shap_summary(values: np.ndarray, x: pd.DataFrame, columns: list[str], ctx: C
     explanation = shap.Explanation(
         values=values, data=x[columns].to_numpy(dtype=float), feature_names=[readable(c) for c in columns]
     )
+    # The beeswarm jitters and orders points with NumPy's global random state: seed it for identical figures.
+    state = np.random.get_state()  # noqa: NPY002 (shap uses the legacy global state)
+    np.random.seed(ctx.run.seed("explain", "beeswarm") % 2**32)  # noqa: NPY002
     shap.plots.beeswarm(explanation, max_display=15, show=False, color=DIVERGING_CMAP, plot_size=(9, 6.2))
+    np.random.set_state(state)  # noqa: NPY002
     fig = plt.gcf()
     fig.axes[0].set_title("SHAP values of the framework's Layer 3 model (top 15)", loc="left")
     _save(
