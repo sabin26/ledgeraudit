@@ -1,0 +1,548 @@
+# Layer 1: deterministic NFRS / IRD / control rules. One record per rule version.
+# Sources and pages: docs/rule_sources.md (verified 2026-10-29 against ../sources/official/).
+# `verification` is the status of the cited source: verified | secondary | interpretive | unverified.
+# `basis` says what the check rests on: statutory (a legal requirement), accounting_identity (an identity of
+# the double-entry records that holds whatever the citation), or business_control (an entity control with no
+# legal claim). `effective_from` is the earliest date for which applicability is verified for this export.
+
+defaults: &fy8384
+  effective_from: "2026-07-17"
+  effective_until: null
+
+rules:
+  - rule_id: L1-DE-01
+    version: 1
+    layer: 1
+    title: Entry balances
+    description: Each journal entry's debits equal its credits to the paisa.
+    standard: NFRS for SMEs
+    basis: accounting_identity
+    severity: critical
+    entity: journal_entry
+    source_citation: "Double-entry identity; NFRS for SMEs 2017 s.2 Concepts and Pervasive Principles (accrual basis)"
+    source_file: null
+    source_page: null
+    edition_or_effective_from: "NFRS for SMEs 2017 (ASB Nepal) with ASB carve-outs; section number per IFRS for SMEs 2015"
+    <<: *fy8384
+    verification: secondary
+    verification_note: "Section number taken from IFRS for SMEs 2015; the Nepal edition could not be reached (asbnepal.gov.np timed out on 2026-10-29). The identity itself does not depend on the citation."
+    testable_on_dataset: {value: true, reason: "journal_lines carry debit and credit per entry"}
+    parameters: {}
+
+  - rule_id: L1-DE-02
+    version: 1
+    layer: 1
+    title: Lines one-sided and positive
+    description: Every journal line is either a positive debit or a positive credit, and an entry has at least two lines.
+    standard: bookkeeping integrity
+    basis: accounting_identity
+    severity: critical
+    entity: journal_entry
+    source_citation: "Double-entry bookkeeping; source system control documented in DATASET.md (known artefacts item 3)"
+    source_file: ../dataset/DATASET.md
+    source_page: "Known artefacts item 3"
+    edition_or_effective_from: "dataset documentation, 2026-10-29"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Bookkeeping integrity; no statutory claim."
+    testable_on_dataset: {value: true, reason: "journal_lines"}
+    parameters: {min_lines: 2}
+
+  - rule_id: L1-CH-01
+    version: 1
+    layer: 1
+    title: Valid posting account
+    description: The account exists in the chart, allows posting and is active on the entry date.
+    standard: bookkeeping integrity
+    basis: accounting_identity
+    severity: critical
+    entity: journal_entry
+    source_citation: "Chart-of-accounts integrity; accounts.csv (posting_allowed, state)"
+    source_file: ../dataset/DATASET.md
+    source_page: "Files: accounts.csv"
+    edition_or_effective_from: "dataset documentation, 2026-10-29"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Bookkeeping integrity; no statutory claim."
+    testable_on_dataset: {value: true, reason: "accounts.csv has posting_allowed and state"}
+    parameters: {}
+
+  - rule_id: L1-TB-01
+    version: 1
+    layer: 1
+    title: Journal agrees with the trial-balance rollup
+    description: Journal debits and credits per AD month x account x branch equal the system's monthly trial-balance rollup.
+    standard: bookkeeping integrity
+    basis: accounting_identity
+    severity: high
+    entity: tb_cell
+    source_citation: "Ledger-to-trial-balance reconciliation; trial_balance_monthly.csv is the system's own rollup"
+    source_file: ../dataset/DATASET.md
+    source_page: "Files: trial_balance_monthly.csv; known artefacts item 7"
+    edition_or_effective_from: "dataset documentation, 2026-10-29"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Bookkeeping integrity; no statutory claim."
+    testable_on_dataset: {value: true, reason: "459 rollup cells"}
+    parameters: {}
+
+  - rule_id: L1-VAT-01
+    version: 1
+    layer: 1
+    title: VAT at 13 per cent
+    description: Invoice and line VAT equal 13 % of the taxable value within 1 paisa per line (and per invoice).
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: invoice
+    source_citation: "VAT Act 2052 s.7(1): single rate of thirteen percent"
+    source_file: official/vat-act-2052-en-fy2083-84-unofficial.pdf
+    source_page: "5"
+    edition_or_effective_from: "VAT Act 2052 as amended to FY 2083/84 (unofficial English consolidation, CA Roshan Poudel 2026)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Verified in SOURCES.md; the authoritative text is the Nepali Act."
+    testable_on_dataset: {value: true, reason: "invoice and line taxable value and VAT"}
+    parameters: {rate_bp: 1300, tolerance_paisa: 1}
+
+  - rule_id: L1-VAT-02
+    version: 1
+    layer: 1
+    title: Invoice arithmetic
+    description: Lines sum to the header (taxable, VAT, discount, total); line taxable = gross - discount; total = taxable + VAT + exempt.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: invoice
+    source_citation: "VAT Act 2052 s.14(2) (invoice format as prescribed); IRD Electronic Billing Procedure 2082, Schedule 6 tax-invoice format (discount, taxable value, tax, total)"
+    source_file: official/ird-electronic-billing-procedure-2082.pdf
+    source_page: "19 (Schedule 6); VAT Act p.10"
+    edition_or_effective_from: "Procedure in force from 2082/12/01 BS (cover page, p.1)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Procedure is the official Nepali text; English rendering in this registry is a working translation."
+    testable_on_dataset: {value: true, reason: "sales_invoices and sales_invoice_lines"}
+    parameters: {}
+
+  - rule_id: L1-VAT-03
+    version: 1
+    layer: 1
+    title: Exempt and taxable lines
+    description: EXEMPT lines carry no VAT; VAT13 lines carry VAT.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: invoice
+    source_citation: "VAT Act 2052 s.5(3) (no tax on Schedule-1 goods and services) and s.7(1)"
+    source_file: official/vat-act-2052-en-fy2083-84-unofficial.pdf
+    source_page: "4 (s.5(3)); 5 (s.7); 27 (Schedule-1)"
+    edition_or_effective_from: "VAT Act 2052 as amended to FY 2083/84 (unofficial English consolidation)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Which items are exempt is taken from the item master's tax category; the mapping of items to Schedule-1 headings is not re-verified."
+    testable_on_dataset: {value: true, reason: "tax_category_code on every invoice line"}
+    parameters: {}
+
+  - rule_id: L1-VAT-04
+    version: 1
+    layer: 1
+    title: VAT ledger agrees with the sales register
+    description: Per BS month, the VAT Payable ledger (2100) equals register VAT less credit-note VAT; drilled down to each invoice and credit-note entry.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: invoice
+    source_citation: "VAT Act 2052 s.18(1) (return per tax period, within 25 days); s.2(q1) (tax period)"
+    source_file: official/vat-act-2052-en-fy2083-84-unofficial.pdf
+    source_page: "12 (s.18); 3 (s.2(q1))"
+    edition_or_effective_from: "VAT Act 2052 as amended to FY 2083/84 (unofficial English consolidation)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Verified in SOURCES.md."
+    testable_on_dataset: {value: true, reason: "journal lines on 2100 and the invoice / credit-note registers"}
+    parameters: {}
+
+  - rule_id: L1-VAT-05
+    version: 1
+    layer: 1
+    title: Input VAT claim
+    description: Input VAT (1210) only with a supplier PAN, a claimable classification (not EXEMPT), and billed tax equal to expected tax.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: purchase_document
+    source_citation: "VAT Act 2052 s.17(1)-(3) (deduction for taxable transactions); s.5(3) (no deduction for exempt purchases); IRD Electronic Billing Procedure 2082 Schedule 6 (seller's registration number on the tax invoice)"
+    source_file: official/vat-act-2052-en-fy2083-84-unofficial.pdf
+    source_page: "12 (s.17); 4 (s.5(3)); procedure p.19"
+    edition_or_effective_from: "VAT Act 2052 as amended to FY 2083/84 (unofficial English consolidation)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Verified in SOURCES.md (s.17); s.5(3) and the procedure checked 2026-10-29."
+    testable_on_dataset: {value: true, reason: "2 natural findings: SYS-SUPPLIER opening-day bills, NPR 2,639 input VAT, no PAN"}
+    parameters: {}
+
+  - rule_id: L1-VAT-06
+    version: 1
+    layer: 1
+    title: Buyer PAN on invoices to VAT-registered buyers
+    description: An invoice to a VAT-registered buyer shows the buyer's PAN.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: invoice
+    source_citation: "IRD Electronic Billing Procedure 2082, Schedule 6 tax-invoice formats (buyer's taxpayer registration number); VAT Act 2052 s.14(2), s.14A"
+    source_file: official/ird-electronic-billing-procedure-2082.pdf
+    source_page: "19, 21 (Schedule 6); VAT Act p.10"
+    edition_or_effective_from: "Procedure in force from 2082/12/01 BS (cover page, p.1)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Official Nepali text; working translation."
+    testable_on_dataset: {value: true, reason: "buyer_vat_registration and buyer_pan_token on every invoice"}
+    parameters: {}
+
+  - rule_id: L1-VAT-07
+    version: 1
+    layer: 1
+    title: Abbreviated invoice limit
+    description: An abbreviated tax invoice may not exceed Rs 10,000.
+    standard: IRD
+    basis: statutory
+    severity: low
+    entity: invoice
+    source_citation: "VAT Rules 2053 r.17(1A) or r.18 (sources disagree)"
+    source_file: null
+    source_page: null
+    edition_or_effective_from: "secondary sources only"
+    <<: *fy8384
+    verification: secondary
+    verification_note: "SOURCES.md: secondary only; blogs disagree on the rule number and on whether VAT counts toward the limit."
+    testable_on_dataset: {value: false, reason: "no abbreviated invoices in the data (all are full tax invoices)"}
+    parameters: {limit_paisa: 1000000}
+
+  - rule_id: L1-VAT-08
+    version: 1
+    layer: 1
+    title: Electricity VAT rate
+    description: Electricity bills carrying VAT at 13 % where s.7(1B) sets 5 % for electrical service to the final consumer.
+    standard: IRD
+    basis: statutory
+    severity: low
+    entity: purchase_document
+    source_citation: "VAT Act 2052 s.7(1B) (five percent for a person providing electrical service to the final consumer)"
+    source_file: official/vat-act-2052-en-fy2083-84-unofficial.pdf
+    source_page: "5"
+    edition_or_effective_from: "VAT Act 2052 as amended to FY 2083/84 (unofficial English consolidation)"
+    <<: *fy8384
+    verification: interpretive
+    verification_note: "Text verified 2026-10-29 (added; not in SOURCES.md). Whether a VAT-registered trader buying electricity for its premises is a 'final consumer' is a matter of interpretation."
+    testable_on_dataset: {value: true, reason: "electricity expense bills (account 6200) carry their VAT"}
+    parameters: {reduced_rate_bp: 500, account: "6200"}
+
+  - rule_id: L1-NUM-01
+    version: 1
+    layer: 1
+    title: Gapless, unique document numbers
+    description: Invoice and credit-note numbers are unique and run without gaps per series (billing outlet) and fiscal year.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: invoice
+    source_citation: "IRD Electronic Billing Procedure 2082 cl. 6.2(kha)-(ga): numbers generated sequentially from 1 each fiscal year, per billing outlet"
+    source_file: official/ird-electronic-billing-procedure-2082.pdf
+    source_page: "5"
+    edition_or_effective_from: "Procedure in force from 2082/12/01 BS (cover page, p.1)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Official Nepali text; working translation. Checked 2026-10-29."
+    testable_on_dataset: {value: true, reason: "3 invoice series and 3 credit-note series"}
+    parameters: {}
+
+  - rule_id: L1-CN-01
+    version: 1
+    layer: 1
+    title: Valid credit note
+    description: The source invoice exists and is not later than the credit note; returned quantity <= invoiced quantity; VAT reversal = 13 % of the returned taxable value.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: credit_note
+    source_citation: "VAT Act 2052 s.7(1) (13 % on the reversed value) and s.14; IRD Electronic Billing Procedure 2082 (credit/debit notes issued through the billing software)"
+    source_file: official/vat-act-2052-en-fy2083-84-unofficial.pdf
+    source_page: "5 (s.7); 10 (s.14); procedure p.16 (credit and debit notes issued through the software)"
+    edition_or_effective_from: "VAT Act 2052 as amended to FY 2083/84 (unofficial English consolidation)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "The ordering and quantity conditions are document integrity; the 13 % reversal is s.7."
+    testable_on_dataset: {value: true, reason: "credit_notes with source invoice and line"}
+    parameters: {rate_bp: 1300, tolerance_paisa: 1}
+
+  - rule_id: L1-PRC-01
+    version: 1
+    layer: 1
+    title: Price at the effective list price
+    description: The invoice unit price equals the item's effective list price on the date (retail for the walk-in customer, wholesale for named customers).
+    standard: business control
+    basis: business_control
+    severity: high
+    entity: invoice
+    source_citation: "Entity pricing control: price lists in item_prices.csv; every invoice line in the export is at a list price (DATASET.md item 3)"
+    source_file: ../dataset/DATASET.md
+    source_page: "Known artefacts item 3"
+    edition_or_effective_from: "dataset documentation, 2026-10-29"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Business control documented for this entity; no statutory claim."
+    testable_on_dataset: {value: true, reason: "161,134 of 161,134 lines at a list price in the raw export"}
+    parameters: {}
+
+  - rule_id: L1-PAY-01
+    version: 1
+    layer: 1
+    title: Settlement of counter sales
+    description: Cash and tendered sales are paid in full at the sale; allocations to an invoice never exceed its total.
+    standard: business control
+    basis: business_control
+    severity: high
+    entity: invoice
+    source_citation: "Entity cash-sale control (payment_method CASH / TENDERED paid at the sale; DATASET.md column notes)"
+    source_file: ../dataset/DATASET.md
+    source_page: "Column notes: sales_invoices.payment_method"
+    edition_or_effective_from: "dataset documentation, 2026-10-29"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Business control; no statutory claim."
+    testable_on_dataset: {value: true, reason: "payment_allocations per invoice"}
+    parameters: {}
+
+  - rule_id: L1-AR-01
+    version: 1
+    layer: 1
+    title: Receivables agree
+    description: Per invoice, settled = payments + credit notes; the AR control account (1100) equals the open subledger, drilled down per posting.
+    standard: NFRS for SMEs
+    basis: accounting_identity
+    severity: high
+    entity: invoice
+    source_citation: "NFRS for SMEs 2017 s.11 Basic Financial Instruments (trade receivables); control-account identity"
+    source_file: null
+    source_page: null
+    edition_or_effective_from: "NFRS for SMEs 2017 (ASB Nepal); section number per IFRS for SMEs 2015"
+    <<: *fy8384
+    verification: secondary
+    verification_note: "Section number from IFRS for SMEs 2015 (Nepal edition unreachable 2026-10-29). The control-account identity does not depend on the citation."
+    testable_on_dataset: {value: true, reason: "receivable_balances, payment_allocations, credit_notes"}
+    parameters: {}
+
+  - rule_id: L1-CL-01
+    version: 1
+    layer: 1
+    title: Credit limit
+    description: A credit sale keeps the customer's exposure (open credit invoices - payments - credit notes, in time order) within the credit limit.
+    standard: business control
+    basis: business_control
+    severity: medium
+    entity: invoice
+    source_citation: "Entity credit control; parties.credit_limit is recorded but not enforced by the source system (DATASET.md item 3)"
+    source_file: ../dataset/DATASET.md
+    source_page: "Known artefacts item 3"
+    edition_or_effective_from: "dataset documentation, 2026-10-29"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Control exception, not a misstatement; no statutory claim."
+    testable_on_dataset: {value: true, reason: "1,380 of 5,286 credit sales in the raw export exceed the limit (natural findings)"}
+    parameters: {}
+
+  - rule_id: L1-STK-01
+    version: 1
+    layer: 1
+    title: Stock ledger agrees with movements
+    description: Inventory (1200) per entry equals its stock-movement values; COGS (5000) equals issue cost less return cost; one issue per invoice line.
+    standard: NFRS for SMEs
+    basis: accounting_identity
+    severity: high
+    entity: journal_entry
+    source_citation: "NFRS for SMEs 2017 s.13 Inventories (perpetual records); control-account identity"
+    source_file: null
+    source_page: null
+    edition_or_effective_from: "NFRS for SMEs 2017 (ASB Nepal); section number per IFRS for SMEs 2015"
+    <<: *fy8384
+    verification: secondary
+    verification_note: "Section number from IFRS for SMEs 2015 (Nepal edition unreachable 2026-10-29). The identity does not depend on the citation."
+    testable_on_dataset: {value: true, reason: "inventory_movements carry entry_id and entry_line_no"}
+    parameters: {}
+
+  - rule_id: L1-STK-02
+    version: 1
+    layer: 1
+    title: No negative stock
+    description: Running quantity per warehouse x item never falls below zero.
+    standard: NFRS for SMEs
+    basis: accounting_identity
+    severity: high
+    entity: journal_entry
+    source_citation: "NFRS for SMEs 2017 s.13 Inventories (existence of inventory carried)"
+    source_file: null
+    source_page: null
+    edition_or_effective_from: "NFRS for SMEs 2017 (ASB Nepal); section number per IFRS for SMEs 2015"
+    <<: *fy8384
+    verification: secondary
+    verification_note: "Section number from IFRS for SMEs 2015 (Nepal edition unreachable 2026-10-29)."
+    testable_on_dataset: {value: true, reason: "inventory_movements with quantities"}
+    parameters: {tolerance: 1.0e-9}
+
+  - rule_id: L1-PUR-01
+    version: 1
+    layer: 1
+    title: Three-way match
+    description: Bill line -> goods-receipt line -> PO line; billed quantity = received <= ordered; the GRNI accrual (2010) is cleared at billing.
+    standard: business control
+    basis: business_control
+    severity: high
+    entity: purchase_document
+    source_citation: "Purchases control and accrual (three-way match; DATASET.md keys and joins)"
+    source_file: ../dataset/DATASET.md
+    source_page: "Keys and joins: purchases"
+    edition_or_effective_from: "dataset documentation, 2026-10-29"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Business control; no statutory claim."
+    testable_on_dataset: {value: true, reason: "purchase orders, goods receipts and bills with line links"}
+    parameters: {}
+
+  - rule_id: L1-ACC-01
+    version: 1
+    layer: 1
+    title: Revenue cut-off and due dates
+    description: An invoice entry is dated on the invoice legal date; the payment due date is not before the invoice date.
+    standard: NFRS for SMEs
+    basis: accounting_identity
+    severity: high
+    entity: invoice
+    source_citation: "NFRS for SMEs 2017 s.23 Revenue (recognition when goods are delivered)"
+    source_file: null
+    source_page: null
+    edition_or_effective_from: "NFRS for SMEs 2017 (ASB Nepal); section number per IFRS for SMEs 2015"
+    <<: *fy8384
+    verification: secondary
+    verification_note: "Section number from IFRS for SMEs 2015 (Nepal edition unreachable 2026-10-29)."
+    testable_on_dataset: {value: true, reason: "legal_date_ad, payment_due_on and the entry's business date"}
+    parameters: {}
+
+  # The versioned rule: the original 2058 wording (15 %, deposit within 15 days) and the current wording.
+  - rule_id: L1-TDS-01
+    version: 1
+    layer: 1
+    title: Rent TDS (original 2058 wording)
+    description: Rent paid by a resident person bears TDS at 15 %, deposited within 15 days of the month end; house rent excepted.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: supplier_payment
+    source_citation: "Income Tax Act 2058 s.88(1) and s.90(1), original wording"
+    source_file: official/income-tax-act-2058-lawcommission-en.pdf
+    source_page: "124 (s.88, 15 %); 126 (s.90, 15 days); 1 (authenticated and in force 2058-12-29, 18 April 2002)"
+    edition_or_effective_from: "Income Tax Act 2058 as authenticated 18 April 2002 (Law Commission English text)"
+    effective_from: "2002-04-18"
+    effective_until: null
+    effective_until_verified: false
+    verification: verified
+    verification_note: "Historic text verified. The date the wording was amended to 10 % / 25 days is not verified, so dates between 18 April 2002 and the start of FY 2083/84 resolve to this version with status 'unverified'."
+    testable_on_dataset: {value: false, reason: "superseded for FY 2083/84; kept to demonstrate the versioned registry"}
+    parameters: {rate_bp: 1500, deposit_days: 15, landlord_individual_exempt: false}
+
+  - rule_id: L1-TDS-01
+    version: 2
+    layer: 1
+    title: Rent TDS
+    description: Rent paid by a resident person bears TDS at 10 % of the base, posted to 2110; no TDS on house rent received by an individual (party legal form is not exported, so the landlord is assumed to be an entity and this is logged).
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: supplier_payment
+    source_citation: "Income Tax Act 2058 s.88(1) proviso (5) and (5)(b)"
+    source_file: official/income-tax-act-2058-en-fy2083-84-unofficial.pdf
+    source_page: "80"
+    edition_or_effective_from: "Income Tax Act 2058 as amended to FY 2083/84 (unofficial English consolidation, CA Roshan Poudel 2026)"
+    effective_from: "2026-07-17"
+    effective_from_verified: false
+    effective_until: null
+    verification: verified
+    verification_note: "Verified in SOURCES.md. effective_from is the earliest date the FY 2083/84 consolidation evidences; the amendment itself is older and its date is not verified."
+    testable_on_dataset: {value: true, reason: "33 rent allocations"}
+    parameters: {rate_bp: 1000, account: "2110", landlord_individual_exempt: true}
+
+  - rule_id: L1-TDS-02
+    version: 1
+    layer: 1
+    title: Payment TDS equals allocation TDS
+    description: A supplier payment's TDS equals the sum of its allocations' TDS, and the posted 2110 credit equals it.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: supplier_payment
+    source_citation: "Income Tax Act 2058 s.88-90 (withholding and deposit)"
+    source_file: official/income-tax-act-2058-en-fy2083-84-unofficial.pdf
+    source_page: "80-83"
+    edition_or_effective_from: "Income Tax Act 2058 as amended to FY 2083/84 (unofficial English consolidation)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Verified in SOURCES.md."
+    testable_on_dataset: {value: true, reason: "supplier_payments and allocations"}
+    parameters: {}
+
+  - rule_id: L1-TDS-03
+    version: 1
+    layer: 1
+    title: Contract TDS on goods payments (s.89)
+    description: Goods-supply payments over Rs 50,000 per contract (aggregating payments under the same contract in the past 10 days) without 1.5 % TDS.
+    standard: IRD
+    basis: statutory
+    severity: low
+    entity: supplier_payment
+    source_citation: "Income Tax Act 2058 s.89(1)-(2) and Explanation ('deed or contract' includes a contract for the supply of goods)"
+    source_file: official/income-tax-act-2058-en-fy2083-84-unofficial.pdf
+    source_page: "82-83"
+    edition_or_effective_from: "Income Tax Act 2058 as amended to FY 2083/84 (unofficial English consolidation)"
+    <<: *fy8384
+    verification: interpretive
+    verification_note: "Text verified; whether a purchase order is a 'deed or contract' is a matter of interpretation (SOURCES.md). The contract is taken to be the purchase order and same-supplier payments in the past 10 days are aggregated."
+    testable_on_dataset: {value: true, reason: "643 goods payments without TDS; 493 exceed Rs 50,000 on their own"}
+    parameters: {rate_bp: 150, threshold_paisa: 5000000, aggregation_days: 10}
+
+  - rule_id: L1-TDS-04
+    version: 1
+    layer: 1
+    title: TDS deposit deadline
+    description: TDS is deposited with a statement within 25 days of the end of the month in which it was withheld.
+    standard: IRD
+    basis: statutory
+    severity: high
+    entity: supplier_payment
+    source_citation: "Income Tax Act 2058 s.90(1)-(2)"
+    source_file: official/income-tax-act-2058-en-fy2083-84-unofficial.pdf
+    source_page: "83"
+    edition_or_effective_from: "Income Tax Act 2058 as amended to FY 2083/84 (unofficial English consolidation)"
+    <<: *fy8384
+    verification: verified
+    verification_note: "Verified in SOURCES.md."
+    testable_on_dataset: {value: false, reason: "no TDS deposits or returns in the export (DATASET.md item 4)"}
+    parameters: {deposit_days: 25}
+
+  - rule_id: L1-FA-01
+    version: 1
+    layer: 1
+    title: Depreciation schedule
+    description: Depreciation per asset pool follows the schedule rates.
+    standard: NFRS for SMEs
+    basis: statutory
+    severity: high
+    entity: journal_entry
+    source_citation: "NFRS for SMEs 2017 s.17 Property, Plant and Equipment; Income Tax Act 2058 Schedule-2 (depreciation)"
+    source_file: official/income-tax-act-2058-en-fy2083-84-unofficial.pdf
+    source_page: "119 (Schedule-2)"
+    edition_or_effective_from: "ITA as amended to FY 2083/84; NFRS section number per IFRS for SMEs 2015"
+    <<: *fy8384
+    verification: secondary
+    verification_note: "ITA Schedule-2 text located; NFRS section number from IFRS for SMEs 2015."
+    testable_on_dataset: {value: false, reason: "no fixed assets or depreciation recorded (DATASET.md item 4)"}
+    parameters: {}

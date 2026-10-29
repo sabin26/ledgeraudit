@@ -86,3 +86,46 @@ Numbers quoted as evidence come from the pipeline outputs named in the entry.
   resolved config, package versions, every derived seed, the manifest digest and per-file hashes, metrics
   JSON, runtime and figures. `make all` writes one run for the whole pipeline.
 - **Reason.** Prescribed; each number in `outputs/results_summary.md` cites the run that produced it.
+
+## Phase 3: rule registry
+
+### D-11 NFRS for SMEs citations stay `secondary`
+- **Decision.** Rules citing NFRS for SMEs 2017 sections (s.2, 11, 13, 17, 23) carry `verification: secondary`.
+- **Alternatives.** Mark them verified on the strength of IFRS for SMEs numbering.
+- **Reason.** SOURCES.md takes the numbers from IFRS for SMEs 2015 and asks for confirmation against the Nepal
+  edition; on 2026-10-29 the ASB Nepal site again timed out and no copy of the Nepal edition was found
+  (`docs/rule_sources.md`, "Attempted but not verified").
+
+### D-12 Severity rests on the check's basis; the source status is always disclosed
+- **Decision.** The framework decision rule flags critical and high Layer 1 rules. A rule whose *requirement*
+  rests on a `secondary` or `interpretive` source (L1-VAT-07, L1-VAT-08, L1-TDS-03) is low severity and
+  reported separately. A rule whose check is an accounting identity of the records (ledger = subledger,
+  debits = credits, stock never negative) keeps its severity even when its NFRS *section number* is
+  `secondary`; the status is shown on every finding it produces.
+- **Alternatives.** Downgrade every rule with any `secondary` citation to low severity.
+- **Reason.** Whether the books balance does not depend on which NFRS section number is cited; downgrading
+  these checks would hide broken records for a citation-format reason. The uncertainty is disclosed rather
+  than used to suppress the finding.
+- **Evidence planned.** A sensitivity analysis re-runs the framework with every `secondary`-cited rule
+  downgraded (pre-registered in `docs/analysis_plan.md`).
+
+### D-13 The historic rent-TDS version and its unverified boundary
+- **Decision.** L1-TDS-01 has two versions: v1 (original 2058 wording: 15 %, deposit within 15 days), in force
+  from 18 April 2002 (Law Commission p.1); v2 (10 %, individual house-rent exception), evidenced from
+  2026-07-17. The amendment date between them is not verified, so a date between the two resolves to v1
+  with status `unverified`, and a date before 18 April 2002 is `not_applicable`.
+- **Alternatives.** Guess the Finance Act year; drop the historic version.
+- **Reason.** Never fabricate a date; the versioned registry is still demonstrated and tested.
+
+### D-14 One rule added beyond the prescribed table: L1-VAT-08
+- **Decision.** Add an interpretive, low-severity rule flagging electricity bills taxed at 13 % where VAT Act
+  s.7(1B) (p.5) sets 5 % for electrical service to the final consumer.
+- **Reason.** The text is in the local official consolidation and the data contains such bills; whether a
+  VAT-registered trader is a "final consumer" is genuinely interpretive, which makes it a second RQ2 case of
+  rule-interpretation risk next to s.89. It never contributes to recall (no injection targets it).
+
+### D-15 L1-NUM-01 and L1-VAT-06 rest on the Electronic Billing Procedure 2082
+- **Decision.** Cite cl. 6.2(ख)–(ग) (p.5) for gapless per-outlet numbering and Schedule 6 (p.19, p.21) for the
+  buyer's registration number, both official Nepali text, with working translations.
+- **Reason.** The VAT Rules (which prescribe invoice contents) are not in the local sources; the procedure is
+  official, in force before FY 2083/84, and states both requirements.

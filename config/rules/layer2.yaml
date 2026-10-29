@@ -1,0 +1,161 @@
+# Layer 2: NSA 2024-aligned audit analytics. NSA 2024 is mandatory for audits of periods beginning on or after
+# 16 July 2025 (ICAN notice via IFAC member profile; SOURCES.md), so it applies to FY 2083/84. NSA numbering
+# mirrors the IAASB 2021 Handbook. NSA does not mandate any algorithm: each analytic below is this project's
+# operationalisation of a procedure the standard leaves to the auditor's judgement.
+# `category` drives the framework decision rule: integrity and chronology checks flag entries; risk indicators,
+# population analytics and control observations rank and describe but do not flag on their own.
+
+defaults: &nsa
+  standard: NSA
+  basis: audit_analytic
+  source_file: null
+  source_page: null
+  edition_or_effective_from: "NSA 2024 (ICAN), mandatory for periods beginning on or after 16 July 2025; based on the IAASB 2021 Handbook"
+  effective_from: "2026-07-17"
+  effective_until: null
+  verification: verified
+  verification_note: "Applicability and numbering verified in SOURCES.md (IFAC member profile; ICAN SMO action plan). The algorithm is this project's choice; NSA prescribes none."
+
+rules:
+  - rule_id: L2-AT-01
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Audit hash chain recomputes
+    description: Recompute every event_hash; check the prior-hash links and that tenant_sequence is contiguous. Timestamp regressions above the configured limit are flagged; natural batch-sealing regressions up to 6.3 s are not.
+    category: integrity
+    severity: critical
+    entity: audit_event
+    source_citation: "NSA 230 (audit documentation) and NSA 500 (reliability of information produced by the entity)"
+    testable_on_dataset: {value: true, reason: "451,386 hash-chained events"}
+    parameters: {regression_seconds: 60}
+
+  - rule_id: L2-AT-02
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Chain anchored to auditor checkpoints
+    description: Daily chain-head hashes kept off-system by the auditor; each day's events are re-hashed from the previous day's anchored head and compared with that day's anchor, which detects a full re-hash after an edit and localises it to the day.
+    category: integrity
+    severity: critical
+    entity: audit_segment
+    source_citation: "NSA 500 (reliability of information produced by the entity); NSA 230"
+    testable_on_dataset: {value: true, reason: "checkpoints are computed from the chain before tampering"}
+    parameters: {granularity: day}
+
+  - rule_id: L2-AT-03
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Audit-trail coverage
+    description: Every entry has its journal.commit event and every document its posting event (e.g. billing.invoice.issue); flags orphan entries, orphan events and entries whose document is missing.
+    category: integrity
+    severity: high
+    entity: journal_entry
+    source_citation: "NSA 500 (completeness and accuracy of information produced by the entity); NSA 240 (journal entries)"
+    testable_on_dataset: {value: true, reason: "audit events reference entry and document identifiers"}
+    parameters: {}
+
+  - rule_id: L2-CHR-01
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Chronology of postings
+    description: Entry date versus the date it was entered (back-dating beyond N days, future dating); postings into an earlier BS VAT period after its 25-day return deadline; voucher_seq order against entered-at order beyond the configured tolerance.
+    category: chronology
+    severity: high
+    entity: journal_entry
+    source_citation: "NSA 240 (journal entries made at unusual times, post-closing entries); VAT Act 2052 s.18(1) (25-day return deadline, p.12)"
+    testable_on_dataset: {value: true, reason: "business dates, entered-at timestamps and voucher_seq on every entry"}
+    parameters: {backdating_days: 3, regression_seconds: 60, vat_return_days: 25}
+
+  - rule_id: L2-CHR-02
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Postings into a closed period (simulated)
+    description: The data has no closed periods. A documented hypothetical policy closes each BS month N days after it ends and flags later postings into it. Simulated, not observed.
+    category: chronology
+    severity: medium
+    entity: journal_entry
+    source_citation: "NSA 240 (entries recorded after the period end; post-closing adjustments)"
+    testable_on_dataset: {value: true, reason: "simulated close policy applied to entry and entered dates"}
+    parameters: {close_days: 10}
+
+  - rule_id: L2-MAT-01
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Materiality
+    description: Overall materiality from a revenue benchmark, performance materiality and a clearly-trivial threshold; entries above performance materiality are flagged for attention; injected misstatements are aggregated against materiality (NSA 450).
+    category: risk_indicator
+    severity: info
+    entity: journal_entry
+    source_citation: "NSA 320 (materiality in planning and performing an audit); NSA 450 (evaluation of misstatements)"
+    testable_on_dataset: {value: true, reason: "revenue from the train period"}
+    parameters: {overall_pct_of_revenue: 0.5, performance_pct: 60, clearly_trivial_pct: 5}
+
+  - rule_id: L2-AN-01
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Substantive analytical procedures
+    description: Per account x branch x BS month, an expectation from the train months with a prediction interval; ratio analytics (gross margin, VAT / sales, credit-note rate, receivable days, stock days).
+    category: population
+    severity: low
+    entity: account_period
+    source_citation: "NSA 520 (analytical procedures)"
+    testable_on_dataset: {value: true, reason: "11 BS months of postings"}
+    parameters: {interval: 0.95}
+
+  - rule_id: L2-DUP-01
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Duplicate payments and split expenses
+    description: Supplier payments with the same supplier and amount within k days under a new reference; expenses or payments split just below a threshold within a window.
+    category: integrity
+    severity: high
+    entity: supplier_payment
+    source_citation: "NSA 240 (fraud risk: duplicate payments, circumvention of approval thresholds); NSA 500"
+    testable_on_dataset: {value: true, reason: "supplier payments and expense bills"}
+    parameters: {window_days: 7, threshold_paisa: 5000000, split_window_days: 10, band_pct: 15}
+
+  - rule_id: L2-BEN-01
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Benford conformity
+    description: First-two-digit MAD with Nigrini (2012) conformity bands per account group and BS month. Population level only.
+    category: population
+    severity: low
+    entity: account_period
+    source_citation: "NSA 520 (analytical procedures); NSA 240; Nigrini (2012) conformity ranges"
+    testable_on_dataset: {value: true, reason: "journal-line amounts"}
+    parameters: {min_n: 300}
+
+  - rule_id: L2-JE-01
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Journal-entry risk attributes
+    description: Manual entries to revenue or cash; round amounts; rare debit-credit account pairs (rarity from train); unusual principals.
+    category: risk_indicator
+    severity: low
+    entity: journal_entry
+    source_citation: "NSA 240 paras on testing the appropriateness of journal entries (characteristics of fraudulent entries)"
+    testable_on_dataset: {value: true, reason: "journal lines, created_by and account roles"}
+    parameters: {round_paisa: 100000, rare_pair_max_share: 0.0005}
+
+  - rule_id: L2-SOD-01
+    version: 1
+    layer: 2
+    <<: *nsa
+    title: Segregation of duties
+    description: A purchase order approved by its creator. Every PO in the export is self-approved (single user), so this is a control-design observation, not a misstatement.
+    category: control_observation
+    severity: info
+    entity: purchase_order
+    source_citation: "NSA 315 (understanding internal control; segregation of duties)"
+    testable_on_dataset: {value: true, reason: "approved_by_creator on every PO"}
+    parameters: {}
