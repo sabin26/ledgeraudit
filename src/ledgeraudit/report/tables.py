@@ -37,11 +37,7 @@ def _latex_escape(text: str) -> str:
 
 def to_markdown(frame: pd.DataFrame, digits: int = 3) -> str:
     header = "| " + " | ".join(str(c) for c in frame.columns) + " |"
-    rule = (
-        "|"
-        + "|".join("---:" if pd.api.types.is_numeric_dtype(frame[c]) else "---" for c in frame.columns)
-        + "|"
-    )
+    rule = "|" + "|".join("---:" if pd.api.types.is_numeric_dtype(frame[c]) else "---" for c in frame.columns) + "|"
     rows = [
         "| " + " | ".join(_cell(v, digits).replace("|", "\\|").replace("\n", " ") for v in row) + " |"
         for row in frame.itertuples(index=False)

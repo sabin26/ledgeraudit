@@ -20,9 +20,9 @@ def reference(t: Tables) -> analytics.Reference:
 def commit_position(t: Tables, entry_id: str) -> int:
     events = t["audit_events"]
     return int(
-        np.flatnonzero(
-            ((events["action_name"] == "journal.commit") & (events["resource_id"] == entry_id)).to_numpy()
-        )[0]
+        np.flatnonzero(((events["action_name"] == "journal.commit") & (events["resource_id"] == entry_id)).to_numpy())[
+            0
+        ]
     )
 
 
@@ -154,9 +154,7 @@ def test_chr02_simulated_close(ledger: Tables) -> None:
     mask = je["entry_id"] == entry
     je.loc[mask, "entered_at_utc"] = je.loc[mask, "entered_at_utc"] + pd.Timedelta(days=60)
     ledger["journal_entries"] = je
-    assert chronology.chr02_closed_period(LedgerView(ledger), REG["L2-CHR-02"]).rows["entry_id"].tolist() == [
-        entry
-    ]
+    assert chronology.chr02_closed_period(LedgerView(ledger), REG["L2-CHR-02"]).rows["entry_id"].tolist() == [entry]
 
 
 def test_mat01_flags_entries_above_performance_materiality(ledger: Tables) -> None:

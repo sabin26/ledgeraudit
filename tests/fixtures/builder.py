@@ -230,9 +230,7 @@ class MiniLedger:
                 }
             )
         for code, (name, wh, _) in BRANCHES.items():
-            r["branches"].append(
-                {"branch_code": code, "display_name": name, "is_head_office": str(int(code == "HO"))}
-            )
+            r["branches"].append({"branch_code": code, "display_name": name, "is_head_office": str(int(code == "HO"))})
             r["warehouses"].append(
                 {
                     "warehouse_code": wh,
@@ -287,9 +285,7 @@ class MiniLedger:
             wholesale = int(self.rng.integers(5_000, 400_000))
             self.add_item(Item(f"HW-{i:05d}", tax, unit, retail=wholesale * 115 // 100, wholesale=wholesale))
 
-    def add_party(
-        self, code: str, kind: str, vat: str, pan: str, terms: int, limit: int, created: str
-    ) -> None:
+    def add_party(self, code: str, kind: str, vat: str, pan: str, terms: int, limit: int, created: str) -> None:
         row = {
             "party_code": code,
             "party_kind": kind,
@@ -505,9 +501,7 @@ class MiniLedger:
             }
         )
         self.event(at, "purchasing.order.create", "purchase_order", po_id, "DRAFT", actor=True)
-        self.event(
-            at, "purchasing.order.approve", "purchase_order", po_id, "APPROVED", actor=True, branch=branch
-        )
+        self.event(at, "purchasing.order.approve", "purchase_order", po_id, "APPROVED", actor=True, branch=branch)
         at = self.tick(day)
         gr_entry_lines = [
             ("1200", sub_total, 0, "physical purchase receipt"),
@@ -651,9 +645,7 @@ class MiniLedger:
         )
         return bill_id
 
-    def sale(
-        self, day: dt.date, branch: str, customer: str, lines: list[tuple[str, float]], method: str
-    ) -> str:
+    def sale(self, day: dt.date, branch: str, customer: str, lines: list[tuple[str, float]], method: str) -> str:
         """A tax invoice; CASH / TENDERED are paid at the sale, CREDIT posts to receivables."""
         at = self.tick(day)
         walk_in = customer == "SYS-CUSTOMER"
@@ -690,9 +682,7 @@ class MiniLedger:
                 after_prefix="ird-platform/retail-sale-authority/v2:",
             )
         else:
-            settle = (
-                ("1000", "cash settlement") if method == "CASH" else (BRANCHES[branch][2], "card settlement")
-            )
+            settle = ("1000", "cash settlement") if method == "CASH" else (BRANCHES[branch][2], "card settlement")
             self.event(
                 at,
                 "retail.sale.reserve",
@@ -703,9 +693,7 @@ class MiniLedger:
                 branch=branch,
                 after_prefix="ird-platform/retail-sale-authority/v2:",
             )
-        self.event(
-            at, "billing.invoice.prepare", "invoice", invoice_id, "PREPARED", actor=True, branch=branch
-        )
+        self.event(at, "billing.invoice.prepare", "invoice", invoice_id, "PREPARED", actor=True, branch=branch)
         self.event(
             at,
             "accounting.post.accept",
@@ -733,9 +721,7 @@ class MiniLedger:
             entry_lines.append(("2100", 0, vat, "output VAT"))
         entry_lines += [("1200", 0, cost, "inventory relief"), ("5000", cost, 0, "cost of sale")]
         inventory_line = str(len(entry_lines) - 1)
-        entry_id = self.entry(
-            day, issued, branch, "INVOICE", invoice_id, "builtin-invoice", entry_lines, user=False
-        )
+        entry_id = self.entry(day, issued, branch, "INVOICE", invoice_id, "builtin-invoice", entry_lines, user=False)
         self.event(issued, "billing.invoice.issue", "invoice", invoice_id, "ISSUED", principal=POSTING)
         self.event(
             issued,
@@ -946,9 +932,7 @@ class MiniLedger:
             ("1200", cost, 0, "credit-note restock"),
             ("5000", 0, cost, "credit-note cost reversal"),
         ]
-        entry_id = self.entry(
-            day, issued, branch, "CREDIT_NOTE", cn_id, "builtin-credit-note", lines, user=False
-        )
+        entry_id = self.entry(day, issued, branch, "CREDIT_NOTE", cn_id, "builtin-credit-note", lines, user=False)
         self.event(issued, "billing.credit-note.issue", "credit_note", cn_id, "ISSUED", principal=POSTING)
         self.event(
             issued,
@@ -959,9 +943,7 @@ class MiniLedger:
             principal=POSTING,
             after_prefix="ird-platform/resolved-posting/v2:sha256:",
         )
-        self.event(
-            issued, "billing.credit-note.bill-return.complete", "credit_note", cn_id, "ACCEPTED", actor=True
-        )
+        self.event(issued, "billing.credit-note.bill-return.complete", "credit_note", cn_id, "ACCEPTED", actor=True)
         self.rows["credit_notes"].append(
             {
                 "credit_note_number": number,
@@ -1014,9 +996,7 @@ class MiniLedger:
         self.last_settled[invoice] = day
         return number
 
-    def expense(
-        self, day: dt.date, branch: str, supplier: str, account: str, subtotal: int, taxable: bool
-    ) -> str:
+    def expense(self, day: dt.date, branch: str, supplier: str, account: str, subtotal: int, taxable: bool) -> str:
         at = self.tick(day)
         expense_id = self.uuid()
         tax = apply_rate_scalar(subtotal, 1300) if taxable else 0
@@ -1235,9 +1215,7 @@ class MiniLedger:
         events = pd.DataFrame(
             ordered,
             columns=[
-                c
-                for c in COLUMNS["audit_events"]
-                if c not in ("tenant_sequence", "prior_chain_hash", "event_hash")
+                c for c in COLUMNS["audit_events"] if c not in ("tenant_sequence", "prior_chain_hash", "event_hash")
             ],
         )
         events.insert(0, "tenant_sequence", range(1, len(events) + 1))
@@ -1278,9 +1256,7 @@ def standard_ledger(seed: int = 0, n_sales: int = 12, burst: bool = False) -> di
         lines = [
             (
                 str(c),
-                float(rng.integers(1, 6))
-                if ml.items[str(c)].unit == "EA"
-                else round(float(rng.uniform(0.5, 5)), 2),
+                float(rng.integers(1, 6)) if ml.items[str(c)].unit == "EA" else round(float(rng.uniform(0.5, 5)), 2),
             )
             for c in codes
         ]
@@ -1298,9 +1274,7 @@ def standard_ledger(seed: int = 0, n_sales: int = 12, burst: bool = False) -> di
         for branch in ("HO", "PKR"):
             rent = ml.expense(month_start, branch, "S0001", "6100", 9_000_000, taxable=False)
             power = ml.expense(month_start, branch, "S0002", "6200", 1_297_218, taxable=True)
-            ml.supplier_payment(
-                month_start + dt.timedelta(days=18), branch, "S0001", [("expense", rent)], rent=True
-            )
+            ml.supplier_payment(month_start + dt.timedelta(days=18), branch, "S0001", [("expense", rent)], rent=True)
             ml.supplier_payment(month_start + dt.timedelta(days=18), branch, "S0002", [("expense", power)])
     ml.supplier_payment(d0 + dt.timedelta(days=33), "HO", "S0003", [("bill", bills[0][2])])
     return ml.tables()

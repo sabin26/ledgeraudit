@@ -74,11 +74,7 @@ def pur01_three_way(view: LedgerView, rule: Rule) -> Outcome:
     emit(
         over,
         "billed quantity = received quantity",
-        "billed "
-        + billed_per_gr[over.index].astype("str")
-        + " of "
-        + over["quantity_gr"].astype("str")
-        + " received",
+        "billed " + billed_per_gr[over.index].astype("str") + " of " + over["quantity_gr"].astype("str") + " received",
         over["billed_total"],
     )
     over_po = m[m["quantity_gr"] > m["quantity_po"] + 1e-9]
@@ -103,9 +99,7 @@ def pur01_three_way(view: LedgerView, rule: Rule) -> Outcome:
     expected_bill = bl.groupby("entry_id")["accrued_subtotal"].sum()
     gr = t["goods_receipts"]
     expected_gr = (
-        -grl.merge(gr[["goods_receipt_id", "entry_id"]], on="goods_receipt_id")
-        .groupby("entry_id")["subtotal"]
-        .sum()
+        -grl.merge(gr[["goods_receipt_id", "entry_id"]], on="goods_receipt_id").groupby("entry_id")["subtotal"].sum()
     )
     expected = pd.concat([expected_bill, expected_gr]).groupby(level=0).sum()
     diff = pd.DataFrame({"posted": grni, "expected": expected.reindex(grni.index).fillna(0).astype("int64")})
@@ -117,8 +111,7 @@ def pur01_three_way(view: LedgerView, rule: Rule) -> Outcome:
                     "entity_id": bad["entry_id"],
                     "entity_type": "journal_entry",
                     "entry_id": bad["entry_id"],
-                    "expected": "2010 posting = goods-receipt / bill accrual "
-                    + bad["expected"].astype("str"),
+                    "expected": "2010 posting = goods-receipt / bill accrual " + bad["expected"].astype("str"),
                     "observed": "2010 posting " + bad["posted"].astype("str"),
                     "amount_paisa": (bad["posted"] - bad["expected"]).abs(),
                     "evidence": evidence_from(bad, ["posted", "expected"]),

@@ -23,9 +23,7 @@ def _concat(parts: list[pd.DataFrame]) -> pd.DataFrame:
 def rent_allocations(view: LedgerView) -> pd.DataFrame:
     """Allocations paying a rent expense (account 6100) or made under the RESIDENT_RENT rule."""
     t = view.t
-    pay = t["supplier_payments"][
-        ["payment_id", "payment_date", "withholding_rule", "entry_id", "supplier_party_code"]
-    ]
+    pay = t["supplier_payments"][["payment_id", "payment_date", "withholding_rule", "entry_id", "supplier_party_code"]]
     alloc = t["supplier_payment_allocations"].merge(pay, on="payment_id", how="left")
     expenses = t["purchase_expenses"].set_index("expense_id")
     alloc["expense_account"] = alloc["expense_id"].map(expenses["expense_account_code"]).fillna("")
@@ -55,9 +53,7 @@ def tds01_rent(view: LedgerView, rule: Rule) -> Outcome:
     ]
     rows = pd.DataFrame(
         {
-            "entity_id": bad["payment_id"]
-            + "/"
-            + bad["expense_id"].where(bad["expense_id"] != "", bad["bill_id"]),
+            "entity_id": bad["payment_id"] + "/" + bad["expense_id"].where(bad["expense_id"] != "", bad["bill_id"]),
             "entity_type": "supplier_payment_allocation",
             "entry_id": bad["entry_id"],
             "document_ref": bad["supplier_invoice_number"],
@@ -148,9 +144,7 @@ def tds02_payment(view: LedgerView, rule: Rule) -> Outcome:
 def goods_payments_by_contract(view: LedgerView) -> pd.DataFrame:
     """Supplier-payment amounts allocated to goods bills, with the purchase order each bill belongs to."""
     t = view.t
-    pay = t["supplier_payments"][
-        ["payment_id", "payment_date", "supplier_party_code", "entry_id", "reference"]
-    ]
+    pay = t["supplier_payments"][["payment_id", "payment_date", "supplier_party_code", "entry_id", "reference"]]
     alloc = t["supplier_payment_allocations"]
     alloc = alloc[alloc["bill_id"] != ""].merge(pay, on="payment_id", how="left")
     bill_po = (
@@ -197,18 +191,14 @@ def tds03_contract(view: LedgerView, rule: Rule) -> Outcome:
             "expected": "if a purchase order is a 'deed or contract': TDS 1.5 % = "
             + no_tds["expected_tds"].astype("str")
             + " paisa",
-            "observed": "no TDS; contract payments in 10 days "
-            + no_tds["aggregate"].astype("str")
-            + " paisa",
+            "observed": "no TDS; contract payments in 10 days " + no_tds["aggregate"].astype("str") + " paisa",
             "amount_paisa": no_tds["expected_tds"],
             "evidence": evidence_from(
                 no_tds, ["supplier_party_code", "contract", "amount", "aggregate", "withholding"]
             ),
         }
     )
-    return Outcome(
-        rows if not rows.empty else no_rows(), len(alloc), note="contract = purchase order; interpretive"
-    )
+    return Outcome(rows if not rows.empty else no_rows(), len(alloc), note="contract = purchase order; interpretive")
 
 
 def tds03_sensitivity(view: LedgerView, threshold: int, days: int) -> dict[str, int]:
@@ -230,9 +220,7 @@ def tds03_sensitivity(view: LedgerView, threshold: int, days: int) -> dict[str, 
         "payments_above_threshold_per_purchase_order_10_days": int(
             alloc.loc[alloc["aggregate_po"] > threshold, "payment_id"].nunique()
         ),
-        "payments_above_threshold_per_supplier_10_days": int(
-            (by_payment["aggregate_supplier"] > threshold).sum()
-        ),
+        "payments_above_threshold_per_supplier_10_days": int((by_payment["aggregate_supplier"] > threshold).sum()),
     }
 
 

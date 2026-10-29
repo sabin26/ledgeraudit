@@ -166,9 +166,7 @@ def test_num01_gap_and_duplicate(ledger: Tables) -> None:
 
 def test_cn01_early_and_excess_returns(ledger: Tables) -> None:
     cn = ledger["credit_notes"].iloc[0]
-    set_cell(
-        ledger, "credit_notes", ledger["credit_notes"].index == 0, "legal_date_ad", pd.Timestamp("2026-07-17")
-    )
+    set_cell(ledger, "credit_notes", ledger["credit_notes"].index == 0, "legal_date_ad", pd.Timestamp("2026-07-17"))
     assert cn["entry_id"] in set(fire(ledger, "L1-CN-01")["entry_id"])
     set_cell(ledger, "credit_note_lines", ledger["credit_note_lines"].index == 0, "quantity", 1000.0)
     rows = fire(ledger, "L1-CN-01")
@@ -228,9 +226,7 @@ def test_acc01_entry_off_invoice_date_and_early_due_date(ledger: Tables) -> None
         inv["legal_date_ad"] + pd.Timedelta(days=3),
     )
     assert fire(ledger, "L1-ACC-01")["entry_id"].tolist() == [inv["entry_id"]]
-    set_cell(
-        ledger, "journal_entries", je["entry_id"] == inv["entry_id"], "business_date_ad", inv["legal_date_ad"]
-    )
+    set_cell(ledger, "journal_entries", je["entry_id"] == inv["entry_id"], "business_date_ad", inv["legal_date_ad"])
     mask = ledger["sales_invoices"]["invoice_number"] == inv["invoice_number"]
     set_cell(ledger, "sales_invoices", mask, "payment_due_on", inv["legal_date_ad"] - pd.Timedelta(days=1))
     assert fire(ledger, "L1-ACC-01")["observed"].str.startswith("due").any()
@@ -239,9 +235,7 @@ def test_acc01_entry_off_invoice_date_and_early_due_date(ledger: Tables) -> None
 def test_stk01_movement_value_and_missing_issue(ledger: Tables) -> None:
     mov = ledger["inventory_movements"]
     issue = mov.index[mov["movement_kind"] == "ISSUE"][0]
-    set_cell(
-        ledger, "inventory_movements", mov.index == issue, "value_delta", mov.loc[issue, "value_delta"] - 10
-    )
+    set_cell(ledger, "inventory_movements", mov.index == issue, "value_delta", mov.loc[issue, "value_delta"] - 10)
     assert mov.loc[issue, "entry_id"] in set(fire(ledger, "L1-STK-01")["entry_id"])
 
 

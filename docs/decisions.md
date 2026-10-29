@@ -210,3 +210,81 @@ Numbers quoted as evidence come from the pipeline outputs named in the entry.
   trivial 5 % of overall. Entries above performance materiality are a risk indicator only.
 - **Evidence.** `outputs/tables/materiality.*`: overall NPR 7.12 m, performance NPR 4.27 m, clearly trivial
   NPR 0.36 m. All 892 entries above performance materiality are train-period stock purchases and payments.
+
+## Phase 6: violation injection
+
+### D-26 Worlds: one copy of the recorded ledger per split and replicate
+- **Decision.** A world is the complete recorded ledger in which only the clean entries of one split are
+  injected (train; validation; ten test replicates), plus an uninjected clean world. Deterministic layers read
+  the whole world; evaluation uses the split's entries (and the entries injectors create in it).
+- **Reason.** Balance-type reconciliations (receivables, stock, VAT per period) need the whole year; injecting
+  one split per world keeps every other split clean, and replicates are independent draws.
+- **Evidence.** `outputs/tables/world_timings.*`: about 36 s per test world, 93 s for train.
+
+### D-27 Injected documents are looked up by entry at injection time
+- **Decision.** Carrier pools are built once per world, but invoice, credit-note and receipt numbers are
+  re-read from the world by entry id when an injector takes a carrier (`inject.base.current_numbers`).
+- **Evidence.** V07 (numbering gaps) and V28/V29 (new invoices) renumber series tails; with numbers taken from
+  the pool, later injectors edited the wrong invoice, which caused misses (V12, V13 detection 0.43 in a trial
+  replicate) and spill-over findings on clean entries. After the fix, every deterministic type is detected in
+  that replicate and no decision rule fires on a clean test entry.
+
+### D-28 Recomputed invoices allocate VAT rounding across lines
+- **Decision.** When an injector recomputes an invoice at the correct rate, line VAT is allocated by largest
+  remainder so that the lines sum exactly to 13 % of the invoice's taxable value.
+- **Reason.** The export satisfies both a per-line and a per-invoice ±1 paisa tolerance; recomputing each line
+  independently broke the per-invoice tolerance on multi-line invoices and made L1-VAT-01 fire on injections
+  meant to be silent (e.g. V26 discounts).
+
+### D-29 Injected entries are placed between real neighbours
+- **Decision.** A new entry's time and UUID millisecond prefix are interpolated between the template voucher
+  and the next one (`inject.ops.slot_after`).
+- **Evidence.** First version: new entries sat 0.05-4 s after their neighbour (real consecutive vouchers:
+  median 0.04-0.15 s) and their UUID prefix 0-40 ms after it (real: median 73-148 ms); an artefact-only
+  classifier separated new entries with AUC 0.72. After the fix: `outputs/tables/distinguishability.*`.
+
+### D-30 The distinguishability test controls for document kind
+- **Decision.** The test is the paired-bootstrap CI of AUC(document kind + artefact columns) - AUC(document kind
+  only); artefact columns must add nothing. The artefacts-only AUC is reported alongside. Posting principal and
+  the number of distinct line descriptions are not artefacts: they encode the document kind.
+- **Reason.** Injections target some document kinds more than their natural share (purchase bills, supplier
+  payments, expenses), so document kind separates injected from real entries by *selection* (kind-only AUC
+  0.63 in a test replicate). That is a property of the catalogue, not a trace of the mechanism. It is also a
+  route by which a supervised model could learn the injection design rather than the violations; it is
+  listed in `docs/threats_to_validity.md` and tested by an ablation without document-kind features.
+
+### D-31 Carrier restrictions that keep the violation the only signal
+- **Decision.** V03, V05, V13 and V24 use counter sales (walk-in customers): on a credit sale a larger total
+  can push the customer over the credit limit and make L1-CL-01 fire. V26 discounts only open credit invoices
+  (a discount on a paid invoice over-settles it). V12 skips invoices with credit notes (a later invoice date
+  could precede its credit note). V08's "predates its invoice" variant uses credit notes dated 0-2 days after
+  their invoice, so the back-dated credit note stays within the 3-day back-dating tolerance of L2-CHR-01.
+  V17 uses entries with a prior VAT period at least 15 days back. V27 rejects roundings that would push a later
+  credit sale over its limit.
+
+### D-32 Catalogue deviations
+- **V07** injects gaps (one number, or a block of 2-5) but not duplicates: the export joins invoice lines,
+  payments, receivables, credit notes and stock movements by invoice *number*, so a duplicate number corrupts
+  every number-keyed reconciliation and could never leave the violation as the only signal. L1-NUM-01 still
+  detects duplicates (unit test).
+- **V25** reclassifies within documented entries (an expense posted to 6300 Transport; a receipt banked in
+  another branch's account; a counter sale settled to an account that does not match its payment method).
+  The prescribed example, a manual journal Dr Rent / Cr Inventory, would trip L1-STK-01 (inventory credit with
+  no stock movement) and L2-AT-03 (a manual journal with no document) in this system, so it could not be a
+  type that no deterministic rule detects.
+- **V22** has two variants: a goods payment of NPR 85,000-300,000 split into two or three parts just below
+  Rs 50,000 plus a remainder (the s.89 threshold), and a head-office rent bill of NPR 90,000 split into two of
+  NPR 45,000.
+- **V02**'s non-posting variant closes account 1500 (unused in the export) for posting in that world and posts
+  to it; the other variant posts to a code not in the chart.
+
+### D-33 Magnitudes
+- **Decision.** Amounts come from lognormals fitted on clean train lines (per account: V01 imbalance; counter
+  revenue: V23) or from the carrier itself (duplicates copy the payment). Where the brief gives a range, it is
+  used as given: V13 price x1.1-3, V17 15-60 days, V24 5-20x the item's typical walk-in quantity. Other ranges
+  are researcher-specified and logged per injection: V03 rates 10-15 % or 2-99 paisa; V04 10-90 % of the VAT;
+  V09 TDS omitted or at 1.5 / 5 / 15 %; V14 5-50 % more quantity; V16 5-50 %; V26 discounts 3-12 %; V30 cost
+  +15-60 %. The robustness magnitude scale multiplies the deviation from normal (for multipliers: 1 + (m-1)s).
+- **Limitation.** After V30 raises a receipt's cost, later issues of that item keep their recorded weighted-
+  average cost; no rule checks issue cost against the running average, so this leaves no signal, but the stock
+  value is internally inconsistent with a full weighted-average recomputation.

@@ -108,8 +108,7 @@ def build_reference(view: LedgerView, train_entries: set[str], rules: dict[str, 
     lines = view.lines[view.lines["entry_id"].isin(train_entries)]
     revenue = int(
         -(
-            lines.loc[lines["account_code"] == REVENUE, "debit"]
-            - lines.loc[lines["account_code"] == REVENUE, "credit"]
+            lines.loc[lines["account_code"] == REVENUE, "debit"] - lines.loc[lines["account_code"] == REVENUE, "credit"]
         ).sum()
     )
     train_days = entries["business_date_ad"].nunique()
@@ -126,14 +125,10 @@ def build_reference(view: LedgerView, train_entries: set[str], rules: dict[str, 
         principals.setdefault(str(kind), set()).add(str(created_by))
     cells = monthly_cells(view, train_entries)
     cells["rate"] = cells["net"] / cells["days"]
-    cell_rate = (
-        cells.groupby(["account_code", "branch_code"])["rate"].agg(["mean", "std", "count"]).reset_index()
-    )
+    cell_rate = cells.groupby(["account_code", "branch_code"])["rate"].agg(["mean", "std", "count"]).reset_index()
     ratio = ratios(view, train_entries)
     ratio_long = ratio.melt(id_vars=["bs_period", "branch_code"], var_name="ratio").dropna()
-    ratio_exp = (
-        ratio_long.groupby(["ratio", "branch_code"])["value"].agg(["mean", "std", "count"]).reset_index()
-    )
+    ratio_exp = ratio_long.groupby(["ratio", "branch_code"])["value"].agg(["mean", "std", "count"]).reset_index()
     return Reference(
         overall,
         performance,
@@ -178,13 +173,9 @@ def _interval(mean: pd.Series, sd: pd.Series, n: pd.Series, level: float) -> pd.
     return t * sd.fillna(0) * np.sqrt(1 + 1 / n.clip(lower=1))
 
 
-def an01_analytics(
-    view: LedgerView, rule: Rule, ref: Reference, population: set[str] | None = None
-) -> Outcome:
+def an01_analytics(view: LedgerView, rule: Rule, ref: Reference, population: set[str] | None = None) -> Outcome:
     level = float(rule.params()["interval"])
-    cells = monthly_cells(view, population).merge(
-        ref.cell_rate, on=["account_code", "branch_code"], how="left"
-    )
+    cells = monthly_cells(view, population).merge(ref.cell_rate, on=["account_code", "branch_code"], how="left")
     cells = cells[cells["count"] >= 3]
     cells["expected"] = cells["mean"] * cells["days"]
     cells["half_width"] = _interval(cells["mean"], cells["std"], cells["count"], level) * cells["days"]
@@ -192,11 +183,7 @@ def an01_analytics(
     parts = [
         pd.DataFrame(
             {
-                "entity_id": out_cells["account_code"]
-                + "/"
-                + out_cells["branch_code"]
-                + "/"
-                + out_cells["bs_period"],
+                "entity_id": out_cells["account_code"] + "/" + out_cells["branch_code"] + "/" + out_cells["bs_period"],
                 "entity_type": "account_period",
                 "entry_id": "",
                 "branch_code": out_cells["branch_code"],
@@ -219,11 +206,7 @@ def an01_analytics(
     parts.append(
         pd.DataFrame(
             {
-                "entity_id": out_ratio["ratio"]
-                + "/"
-                + out_ratio["branch_code"]
-                + "/"
-                + out_ratio["bs_period"],
+                "entity_id": out_ratio["ratio"] + "/" + out_ratio["branch_code"] + "/" + out_ratio["bs_period"],
                 "entity_type": "ratio_period",
                 "entry_id": "",
                 "branch_code": out_ratio["branch_code"],
@@ -250,10 +233,7 @@ def _same_key_within(frame: pd.DataFrame, keys: list[str], date_col: str, days: 
     pairs = left.merge(left, on=keys, suffixes=("", "_b"))
     gap = (pairs[f"{date_col}_b"] - pairs[date_col]).dt.days
     return pairs[
-        (pairs["_i"] != pairs["_i_b"])
-        & (gap >= 0)
-        & (gap <= days)
-        & ((gap > 0) | (pairs["_i"] < pairs["_i_b"]))
+        (pairs["_i"] != pairs["_i_b"]) & (gap >= 0) & (gap <= days) & ((gap > 0) | (pairs["_i"] < pairs["_i_b"]))
     ]
 
 
@@ -400,9 +380,7 @@ def je_attributes(view: LedgerView, ref: Reference, round_paisa: int, rare_share
     pairs = entry_pairs(lines)
     pairs["share"] = pairs["pair"].map(ref.pair_share).fillna(0.0)
     min_share = pairs.groupby("entry_id")["share"].min().reindex(entries.index).fillna(1.0)
-    rarest = (
-        pairs.sort_values("share", kind="stable").drop_duplicates("entry_id").set_index("entry_id")["pair"]
-    )
+    rarest = pairs.sort_values("share", kind="stable").drop_duplicates("entry_id").set_index("entry_id")["pair"]
     principal_ok = pd.Series(
         [
             cb in ref.principals.get(kind, set())
@@ -466,6 +444,4 @@ def sod01_segregation(view: LedgerView, rule: Rule) -> Outcome:
             "evidence": evidence_from(own, ["order_number", "supplier_party_code", "total"]),
         }
     )
-    return Outcome(
-        rows if not rows.empty else no_rows(), len(po), note="single user: a control-design observation"
-    )
+    return Outcome(rows if not rows.empty else no_rows(), len(po), note="single user: a control-design observation")

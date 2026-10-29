@@ -129,9 +129,7 @@ def start_run(cfg: Config, step: str) -> Run:
     (directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     run_info = {"step": step, "git": git, "platform": platform.platform(), "n_jobs": cfg.n_jobs}
     (directory / "run.json").write_text(json.dumps(run_info, indent=2) + "\n", encoding="utf-8")
-    (directory / "versions.json").write_text(
-        json.dumps(package_versions(), indent=2) + "\n", encoding="utf-8"
-    )
+    (directory / "versions.json").write_text(json.dumps(package_versions(), indent=2) + "\n", encoding="utf-8")
     run = Run(cfg=cfg, step=step, directory=directory)
     run._write_seeds()
     return run

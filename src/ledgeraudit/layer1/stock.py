@@ -30,9 +30,7 @@ def stk01_ledger(view: LedgerView, rule: Rule) -> Outcome:
             "expected_cogs": expected_cogs.reindex(inventory.index).fillna(0).astype("int64"),
         }
     )
-    bad = frame[
-        (frame["inventory"] != frame["movements"]) | (frame["cogs"] != frame["expected_cogs"])
-    ].reset_index()
+    bad = frame[(frame["inventory"] != frame["movements"]) | (frame["cogs"] != frame["expected_cogs"])].reset_index()
     parts = [
         pd.DataFrame(
             {
@@ -64,9 +62,7 @@ def stk01_ledger(view: LedgerView, rule: Rule) -> Outcome:
             }
         )
     )
-    transfers = (
-        mov[mov["movement_kind"].str.startswith("TRANSFER")].groupby("transfer_number")["value_delta"].sum()
-    )
+    transfers = mov[mov["movement_kind"].str.startswith("TRANSFER")].groupby("transfer_number")["value_delta"].sum()
     unbalanced = transfers[transfers != 0].rename("net").reset_index()
     parts.append(
         pd.DataFrame(
@@ -163,9 +159,7 @@ def stk02_negative(view: LedgerView, rule: Rule) -> Outcome:
             "expected": "quantity on hand >= 0",
             "observed": "on hand " + first["on_hand"].round(3).astype("str"),
             "amount_paisa": first["value_delta"].abs(),
-            "evidence": evidence_from(
-                first, ["warehouse_code", "item_code", "movement_kind", "quantity", "on_hand"]
-            ),
+            "evidence": evidence_from(first, ["warehouse_code", "item_code", "movement_kind", "quantity", "on_hand"]),
         }
     )
     return Outcome(rows, len(mov))

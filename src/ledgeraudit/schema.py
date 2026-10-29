@@ -232,9 +232,7 @@ SPECS: dict[str, TableSpec] = {
         ),
         # Audit events stay as exported text (the hash covers the text); `entered_at` is a parsed copy
         # of `entered_at_utc` added at load.
-        TableSpec(
-            "audit_events", ("tenant_sequence",), ints=("tenant_sequence",), timestamps=("entered_at",)
-        ),
+        TableSpec("audit_events", ("tenant_sequence",), ints=("tenant_sequence",), timestamps=("entered_at",)),
     ]
 }
 
@@ -290,16 +288,12 @@ FOREIGN_KEYS: tuple[ForeignKey, ...] = (
     ForeignKey("purchase_bills", ("entry_id",), "journal_entries", ("entry_id",)),
     ForeignKey("purchase_bills", ("supplier_party_code",), "parties", ("party_code",)),
     ForeignKey("purchase_bill_lines", ("bill_id",), "purchase_bills", ("bill_id",)),
-    ForeignKey(
-        "purchase_bill_lines", ("goods_receipt_line_id",), "goods_receipt_lines", ("goods_receipt_line_id",)
-    ),
+    ForeignKey("purchase_bill_lines", ("goods_receipt_line_id",), "goods_receipt_lines", ("goods_receipt_line_id",)),
     ForeignKey("purchase_expenses", ("entry_id",), "journal_entries", ("entry_id",)),
     ForeignKey("purchase_expenses", ("expense_account_code",), "accounts", ("account_code",)),
     ForeignKey("supplier_payments", ("entry_id",), "journal_entries", ("entry_id",)),
     ForeignKey("supplier_payment_allocations", ("payment_id",), "supplier_payments", ("payment_id",)),
-    ForeignKey(
-        "supplier_payment_allocations", ("bill_id",), "purchase_bills", ("bill_id",), allow_empty=True
-    ),
+    ForeignKey("supplier_payment_allocations", ("bill_id",), "purchase_bills", ("bill_id",), allow_empty=True),
     ForeignKey(
         "supplier_payment_allocations",
         ("expense_id",),
@@ -310,9 +304,7 @@ FOREIGN_KEYS: tuple[ForeignKey, ...] = (
     ForeignKey("inventory_movements", ("item_code",), "items", ("item_code",)),
     ForeignKey("inventory_movements", ("warehouse_code",), "warehouses", ("warehouse_code",)),
     ForeignKey("inventory_movements", ("entry_id",), "journal_entries", ("entry_id",), allow_empty=True),
-    ForeignKey(
-        "inventory_movements", ("invoice_number",), "sales_invoices", ("invoice_number",), allow_empty=True
-    ),
+    ForeignKey("inventory_movements", ("invoice_number",), "sales_invoices", ("invoice_number",), allow_empty=True),
     ForeignKey("inventory_transfer_lines", ("item_code",), "items", ("item_code",)),
 )
 
@@ -394,9 +386,7 @@ def referential_violations(tables: dict[str, pd.DataFrame]) -> list[str]:
         merged = child.merge(parent, on=list(fk.child_cols), how="left", indicator=True)
         orphans = int((merged["_merge"] == "left_only").sum())
         if orphans:
-            problems.append(
-                f"{fk.child}.{','.join(fk.child_cols)} -> {fk.parent}: {orphans} values without a parent"
-            )
+            problems.append(f"{fk.child}.{','.join(fk.child_cols)} -> {fk.parent}: {orphans} values without a parent")
     return problems
 
 

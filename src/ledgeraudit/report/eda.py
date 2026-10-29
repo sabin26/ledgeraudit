@@ -136,8 +136,7 @@ def plot_mix(doc: pd.DataFrame, pay: pd.DataFrame, out: EdaOutputs) -> None:
         fig,
         out.figures_dir,
         "eda_document_and_payment_mix",
-        f"Document-kind mix of journal entries and payment-method mix of invoices, clean population. "
-        f"{SOURCE}.",
+        f"Document-kind mix of journal entries and payment-method mix of invoices, clean population. {SOURCE}.",
         out.run_figures_dir,
     )
 
@@ -176,8 +175,7 @@ def plot_amounts(clean: Tables, out: EdaOutputs) -> pd.DataFrame:
         fig,
         out.figures_dir,
         "eda_amount_distributions",
-        f"Distribution of journal-entry amounts (debit total, log10 NPR) by document kind, clean "
-        f"population. {SOURCE}.",
+        f"Distribution of journal-entry amounts (debit total, log10 NPR) by document kind, clean population. {SOURCE}.",
         out.run_figures_dir,
     )
     return pd.DataFrame(rows)
@@ -249,9 +247,7 @@ def customer_concentration(clean: Tables, exposure: pd.DataFrame) -> tuple[pd.Da
             },
             {
                 "measure": "walk-in share of all invoice value (%)",
-                "value": float(
-                    100 * inv.loc[inv["walk_in"], "total_amount"].sum() / inv["total_amount"].sum()
-                ),
+                "value": float(100 * inv.loc[inv["walk_in"], "total_amount"].sum() / inv["total_amount"].sum()),
             },
         ]
     )
@@ -348,9 +344,7 @@ def hour_of_day(tagged: Tables) -> pd.DataFrame:
 
 def plot_hour_of_day(hours: pd.DataFrame, out: EdaOutputs) -> None:
     fig, axes = new_figure(10, 3.0, ncols=2, sharey=False)
-    for ax, (col, color) in zip(
-        axes, [("clean days", CATEGORICAL[0]), ("burst days", CATEGORICAL[1])], strict=True
-    ):
+    for ax, (col, color) in zip(axes, [("clean days", CATEGORICAL[0]), ("burst days", CATEGORICAL[1])], strict=True):
         values = hours[col] if col in hours else pd.Series(0, index=hours.index)
         share = values / max(values.sum(), 1)
         ax.bar(hours["hour_npt"], share, width=0.7, color=color)

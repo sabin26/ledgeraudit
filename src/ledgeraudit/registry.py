@@ -279,18 +279,14 @@ def make_findings(rule: Rule, rows: pd.DataFrame, *, version: RuleVersion | None
     else:
         out["business_date"] = ""
     amount = (
-        rows["amount_paisa"].fillna(0).astype("int64")
-        if "amount_paisa" in rows
-        else pd.Series(0, index=rows.index)
+        rows["amount_paisa"].fillna(0).astype("int64") if "amount_paisa" in rows else pd.Series(0, index=rows.index)
     )
     out["amount_paisa"] = amount.astype("int64")
     out["amount_npr"] = npr_series(out["amount_paisa"])
     out["expected"] = rows["expected"].astype("str").fillna("")
     out["observed"] = rows["observed"].astype("str").fillna("")
     evidence = rows["evidence"]
-    out["evidence"] = evidence.map(
-        lambda e: e if isinstance(e, str) else json.dumps(e, sort_keys=True, default=str)
-    )
+    out["evidence"] = evidence.map(lambda e: e if isinstance(e, str) else json.dumps(e, sort_keys=True, default=str))
     out["probability"] = np.nan
     out["probability_interval"] = ""
     out["shap_top"] = ""

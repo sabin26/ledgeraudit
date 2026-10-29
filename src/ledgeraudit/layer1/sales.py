@@ -45,10 +45,7 @@ def prc01_list_price(view: LedgerView, rule: Rule) -> Outcome:
             "document_ref": bad["invoice_number"],
             "expected": "list price in force: " + bad["list_prices"] + " paisa",
             "observed": "unit price " + bad["unit_price"].astype("str") + " paisa",
-            "amount_paisa": ((bad["unit_price"] - first_list) * bad["quantity"])
-            .abs()
-            .round()
-            .astype("int64"),
+            "amount_paisa": ((bad["unit_price"] - first_list) * bad["quantity"]).abs().round().astype("int64"),
             "evidence": evidence_from(bad, ["item_code", "quantity", "unit_price", "list_prices", "walk_in"]),
         }
     )
@@ -141,10 +138,7 @@ def ar01_receivables(view: LedgerView, rule: Rule) -> Outcome:
                 "expected": "settled = payments + credit notes = "
                 + bad["expected_settled"].astype("str")
                 + "; total = invoice total",
-                "observed": "settled "
-                + bad["settled"].astype("str")
-                + ", total "
-                + bad["total"].astype("str"),
+                "observed": "settled " + bad["settled"].astype("str") + ", total " + bad["total"].astype("str"),
                 "amount_paisa": (bad["settled"] - bad["expected_settled"]).abs()
                 + (bad["total"] - bad["total_amount"].fillna(0)).abs().astype("int64"),
                 "evidence": evidence_from(bad, ["total", "settled", "expected_settled", "open_state"]),
@@ -184,9 +178,7 @@ def ar01_receivables(view: LedgerView, rule: Rule) -> Outcome:
         .sum()
     )
     posted = view.account_net("1100")
-    diff = pd.DataFrame(
-        {"posted": posted, "expected": effect.reindex(posted.index).fillna(0).astype("int64")}
-    )
+    diff = pd.DataFrame({"posted": posted, "expected": effect.reindex(posted.index).fillna(0).astype("int64")})
     bad_e = diff[diff["posted"] != diff["expected"]].reset_index()
     parts.append(
         pd.DataFrame(
@@ -194,8 +186,7 @@ def ar01_receivables(view: LedgerView, rule: Rule) -> Outcome:
                 "entity_id": bad_e["entry_id"],
                 "entity_type": "journal_entry",
                 "entry_id": bad_e["entry_id"],
-                "expected": "1100 posting = receivable effect of the documents "
-                + bad_e["expected"].astype("str"),
+                "expected": "1100 posting = receivable effect of the documents " + bad_e["expected"].astype("str"),
                 "observed": "1100 posting " + bad_e["posted"].astype("str"),
                 "amount_paisa": (bad_e["posted"] - bad_e["expected"]).abs(),
                 "evidence": evidence_from(bad_e, ["posted", "expected"]),
@@ -280,8 +271,7 @@ def acc01_cutoff(view: LedgerView, rule: Rule) -> Outcome:
                     "entity_type": entity,
                     "entry_id": mismatch["entry_id"],
                     "document_ref": mismatch[number],
-                    "expected": "entry dated on the document date "
-                    + mismatch[date_col].dt.strftime("%Y-%m-%d"),
+                    "expected": "entry dated on the document date " + mismatch[date_col].dt.strftime("%Y-%m-%d"),
                     "observed": "entry dated " + mismatch["entry_date"].dt.strftime("%Y-%m-%d"),
                     "evidence": evidence_from(mismatch, [date_col, "entry_date"]),
                 }
@@ -303,7 +293,5 @@ def acc01_cutoff(view: LedgerView, rule: Rule) -> Outcome:
                     }
                 )
             )
-    evaluated = sum(
-        len(t[x]) for x in ("sales_invoices", "credit_notes", "purchase_bills", "purchase_expenses")
-    )
+    evaluated = sum(len(t[x]) for x in ("sales_invoices", "credit_notes", "purchase_bills", "purchase_expenses"))
     return Outcome(_concat(parts), evaluated)

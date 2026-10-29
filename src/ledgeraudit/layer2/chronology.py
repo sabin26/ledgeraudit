@@ -46,9 +46,7 @@ def chr01_chronology(view: LedgerView, rule: Rule) -> Outcome:
                     "expected": text,
                     "observed": observed,
                     "amount_paisa": frame["debit_total"],
-                    "evidence": evidence_from(
-                        frame, ["business_date_ad", "entered_date", "lag_days", "voucher_seq"]
-                    ),
+                    "evidence": evidence_from(frame, ["business_date_ad", "entered_date", "lag_days", "voucher_seq"]),
                 }
             )
         )
@@ -70,9 +68,7 @@ def chr01_chronology(view: LedgerView, rule: Rule) -> Outcome:
     emit(
         filed,
         f"posted before the VAT return deadline of its period ({vat_days} days after the BS month end)",
-        "posted "
-        + (filed["entered_date"] - deadline[filed.index]).dt.days.astype("str")
-        + " days after the deadline",
+        "posted " + (filed["entered_date"] - deadline[filed.index]).dt.days.astype("str") + " days after the deadline",
     )
     ordered = e.sort_values("voucher_seq", kind="stable")
     running = ordered["entered_at_utc"].cummax().shift(1)
@@ -81,9 +77,7 @@ def chr01_chronology(view: LedgerView, rule: Rule) -> Outcome:
     emit(
         inverted,
         f"voucher order follows entry time (tolerance {limit:.0f} s)",
-        "entered "
-        + lag[inverted.index].round(0).astype("int64").astype("str")
-        + " s before an earlier voucher",
+        "entered " + lag[inverted.index].round(0).astype("int64").astype("str") + " s before an earlier voucher",
     )
     out = pd.concat(parts, ignore_index=True) if parts else no_rows()
     return Outcome(out, len(e))
@@ -95,9 +89,7 @@ def chr02_closed_period(view: LedgerView, rule: Rule) -> Outcome:
     closed_on = e["period_end"] + pd.Timedelta(days=close_days)
     late = e[e["entered_date"] > closed_on]
     if late.empty:
-        return Outcome(
-            no_rows(), len(e), note=f"simulated policy: BS month closes {close_days} days after it ends"
-        )
+        return Outcome(no_rows(), len(e), note=f"simulated policy: BS month closes {close_days} days after it ends")
     rows = pd.DataFrame(
         {
             "entity_id": late["entry_id"],

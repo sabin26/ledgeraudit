@@ -46,16 +46,12 @@ def ledger_checks(t: Tables) -> list[CheckResult]:
     full["month_start"] = full["business_date_ad"].dt.to_period("M").dt.to_timestamp()
     mine = full.groupby(["month_start", "account_code", "branch_code"])[["debit", "credit"]].sum()
     theirs = (
-        t["trial_balance_monthly"]
-        .groupby(["month_start", "account_code", "branch_code"])[["debit", "credit"]]
-        .sum()
+        t["trial_balance_monthly"].groupby(["month_start", "account_code", "branch_code"])[["debit", "credit"]].sum()
     )
-    diff = mine.merge(
-        theirs, left_index=True, right_index=True, how="outer", suffixes=("_journal", "_rollup")
-    ).fillna(0)
-    bad = diff[
-        (diff["debit_journal"] != diff["debit_rollup"]) | (diff["credit_journal"] != diff["credit_rollup"])
-    ]
+    diff = mine.merge(theirs, left_index=True, right_index=True, how="outer", suffixes=("_journal", "_rollup")).fillna(
+        0
+    )
+    bad = diff[(diff["debit_journal"] != diff["debit_rollup"]) | (diff["credit_journal"] != diff["credit_rollup"])]
     return [
         CheckResult(
             "B01",
@@ -69,8 +65,7 @@ def ledger_checks(t: Tables) -> list[CheckResult]:
             "ledger",
             "line sums equal entry totals",
             bool(
-                (merged["debit_total"] == merged["debit"]).all()
-                and (merged["credit_total"] == merged["credit"]).all()
+                (merged["debit_total"] == merged["debit"]).all() and (merged["credit_total"] == merged["credit"]).all()
             ),
         ),
         CheckResult("B03", "ledger", "line counts match", bool((merged["line_count"] == counts).all())),
@@ -206,11 +201,7 @@ def tds_checks(t: Tables, rent_rate_bp: int) -> list[CheckResult]:
             "B12",
             "TDS",
             "payment TDS = sum of its allocations' TDS",
-            bool(
-                (
-                    pay.set_index("payment_id")["withholding"] == by_payment.reindex(pay["payment_id"]).values
-                ).all()
-            ),
+            bool((pay.set_index("payment_id")["withholding"] == by_payment.reindex(pay["payment_id"]).values).all()),
         ),
     ]
 
@@ -287,8 +278,7 @@ def stock_checks(t: Tables) -> list[CheckResult]:
             "B23",
             "stock",
             "one stock issue per invoice line",
-            len(issues) == len(inv_lines)
-            and not issues.duplicated(["invoice_number", "invoice_line_no"]).any(),
+            len(issues) == len(inv_lines) and not issues.duplicated(["invoice_number", "invoice_line_no"]).any(),
         ),
         CheckResult(
             "B24",
@@ -302,9 +292,7 @@ def stock_checks(t: Tables) -> list[CheckResult]:
             "inter-branch transfers net to zero value",
             int(transfers["value_delta"].sum()) == 0,
         ),
-        CheckResult(
-            "B26", "stock", "stock never goes negative", negative == 0, f"{negative} negative positions"
-        ),
+        CheckResult("B26", "stock", "stock never goes negative", negative == 0, f"{negative} negative positions"),
     ]
 
 
@@ -342,9 +330,7 @@ def purchase_checks(t: Tables) -> list[CheckResult]:
 
 def returns_checks(t: Tables) -> list[CheckResult]:
     cn, inv, inv_lines = t["credit_notes"], t["sales_invoices"], t["sales_invoice_lines"]
-    cnl = t["credit_note_lines"].merge(
-        cn[["credit_note_number", "source_invoice_number"]], on="credit_note_number"
-    )
+    cnl = t["credit_note_lines"].merge(cn[["credit_note_number", "source_invoice_number"]], on="credit_note_number")
     cnl = cnl.merge(
         inv_lines[["invoice_number", "line_no", "quantity"]],
         left_on=["source_invoice_number", "source_invoice_line_no"],
@@ -377,9 +363,7 @@ def pseudonym_checks(t: Tables) -> list[CheckResult]:
     parties = t["parties"]
     indexed = parties.set_index("party_code")
     bills, inv = t["purchase_bills"], t["sales_invoices"]
-    token_ok = (
-        bills["supplier_pan_token"] == indexed.loc[bills["supplier_party_code"], "pan_token"].values
-    ).all()
+    token_ok = (bills["supplier_pan_token"] == indexed.loc[bills["supplier_party_code"], "pan_token"].values).all()
     token_ok &= (inv["buyer_pan_token"] == indexed.loc[inv["buyer_party_code"], "pan_token"].values).all()
     return [
         CheckResult(
@@ -483,13 +467,11 @@ def credit_exposure(t: Tables) -> pd.DataFrame:
         ["invoice_number", "buyer_party_code", "created_at_utc", "total_amount", "entry_id"]
     ]
     events = [
-        credit.rename(
-            columns={"buyer_party_code": "party", "created_at_utc": "at", "total_amount": "delta"}
-        ).assign(kind="sale")[["party", "at", "delta", "kind", "invoice_number", "entry_id"]]
+        credit.rename(columns={"buyer_party_code": "party", "created_at_utc": "at", "total_amount": "delta"}).assign(
+            kind="sale"
+        )[["party", "at", "delta", "kind", "invoice_number", "entry_id"]]
     ]
-    alloc = t["payment_allocations"].merge(
-        credit[["invoice_number", "buyer_party_code"]], on="invoice_number"
-    )
+    alloc = t["payment_allocations"].merge(credit[["invoice_number", "buyer_party_code"]], on="invoice_number")
     events.append(
         alloc.assign(
             party=alloc["buyer_party_code"],
@@ -525,9 +507,7 @@ def credit_exposure(t: Tables) -> pd.DataFrame:
     sales["utilisation"] = np.where(
         sales["credit_limit"] > 0, sales["exposure"] / sales["credit_limit"].clip(lower=1), np.inf
     )
-    return sales[
-        ["invoice_number", "entry_id", "party", "at", "exposure", "credit_limit", "over_limit", "utilisation"]
-    ]
+    return sales[["invoice_number", "entry_id", "party", "at", "exposure", "credit_limit", "over_limit", "utilisation"]]
 
 
 def screening_facts(t: Tables, contract_threshold_paisa: int = 5_000_000) -> pd.DataFrame:

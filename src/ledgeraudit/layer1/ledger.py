@@ -41,9 +41,7 @@ def de01_balanced(view: LedgerView, rule: Rule) -> Outcome:
 def de02_lines(view: LedgerView, rule: Rule) -> Outcome:
     lines = view.t["journal_lines"]
     min_lines = int(rule.params()["min_lines"])
-    one_sided = ((lines["debit"] > 0) & (lines["credit"] == 0)) | (
-        (lines["credit"] > 0) & (lines["debit"] == 0)
-    )
+    one_sided = ((lines["debit"] > 0) & (lines["credit"] == 0)) | ((lines["credit"] > 0) & (lines["debit"] == 0))
     bad_lines = lines[~one_sided]
     counts = lines.groupby("entry_id").size()
     entries = view.t["journal_entries"].set_index("entry_id")
@@ -81,9 +79,7 @@ def de02_lines(view: LedgerView, rule: Rule) -> Outcome:
                     "entity_id": frame["entry_id"],
                     "entry_id": frame["entry_id"],
                     "expected": f">= {min_lines} lines matching the header line_count",
-                    "observed": frame["lines"].astype("str")
-                    + " lines, header "
-                    + frame["line_count"].astype("str"),
+                    "observed": frame["lines"].astype("str") + " lines, header " + frame["line_count"].astype("str"),
                     "evidence": evidence_from(frame, ["lines", "line_count"]),
                 }
             )
@@ -123,23 +119,15 @@ def tb01_rollup(view: LedgerView, rule: Rule) -> Outcome:
     keys = ["month_start", "account_code", "branch_code"]
     mine = full.groupby(keys)[["debit", "credit"]].sum()
     theirs = view.t["trial_balance_monthly"].groupby(keys)[["debit", "credit"]].sum()
-    diff = mine.merge(
-        theirs, left_index=True, right_index=True, how="outer", suffixes=("_journal", "_rollup")
-    )
+    diff = mine.merge(theirs, left_index=True, right_index=True, how="outer", suffixes=("_journal", "_rollup"))
     diff = diff.fillna(0).astype("int64")
-    bad = diff[
-        (diff["debit_journal"] != diff["debit_rollup"]) | (diff["credit_journal"] != diff["credit_rollup"])
-    ]
+    bad = diff[(diff["debit_journal"] != diff["debit_rollup"]) | (diff["credit_journal"] != diff["credit_rollup"])]
     if bad.empty:
         return Outcome(no_rows(), len(diff))
     bad = bad.reset_index()
     rows = pd.DataFrame(
         {
-            "entity_id": bad["month_start"].dt.strftime("%Y-%m")
-            + "/"
-            + bad["account_code"]
-            + "/"
-            + bad["branch_code"],
+            "entity_id": bad["month_start"].dt.strftime("%Y-%m") + "/" + bad["account_code"] + "/" + bad["branch_code"],
             "entry_id": "",
             "branch_code": bad["branch_code"],
             "expected": "journal = rollup: Dr "
@@ -154,9 +142,7 @@ def tb01_rollup(view: LedgerView, rule: Rule) -> Outcome:
                 (bad["debit_journal"] - bad["debit_rollup"]).abs()
                 + (bad["credit_journal"] - bad["credit_rollup"]).abs()
             ),
-            "evidence": evidence_from(
-                bad, ["debit_journal", "debit_rollup", "credit_journal", "credit_rollup"]
-            ),
+            "evidence": evidence_from(bad, ["debit_journal", "debit_rollup", "credit_journal", "credit_rollup"]),
         }
     )
     return Outcome(rows, len(diff))

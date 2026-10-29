@@ -22,9 +22,7 @@ def vat01_rate(view: LedgerView, rule: Rule) -> Outcome:
     lines = view.invoice_lines
     taxable_lines = lines[lines["tax_category_code"] == "VAT13"]
     gap = (taxable_lines["vat"] - apply_rate(taxable_lines["taxable"], rate)).abs()
-    bad_l = taxable_lines[gap > tol].assign(
-        expected_vat=apply_rate(taxable_lines.loc[gap > tol, "taxable"], rate)
-    )
+    bad_l = taxable_lines[gap > tol].assign(expected_vat=apply_rate(taxable_lines.loc[gap > tol, "taxable"], rate))
     inv = view.t["sales_invoices"]
     gap_h = (inv["vat"] - apply_rate(inv["taxable_sales_vat"], rate)).abs()
     bad_h = inv[gap_h > tol].assign(expected_vat=apply_rate(inv.loc[gap_h > tol, "taxable_sales_vat"], rate))
@@ -175,18 +173,12 @@ def vat03_exempt(view: LedgerView, rule: Rule) -> Outcome:
 def vat04_ledger_register(view: LedgerView, rule: Rule) -> Outcome:
     """Per-entry drill-down of 'ledger 2100 = register VAT - credit-note VAT', then the per-period totals."""
     ledger = -view.account_net("2100")  # credit balance
-    inv = view.t["sales_invoices"][["invoice_number", "entry_id", "vat"]].rename(
-        columns={"invoice_number": "doc"}
-    )
-    cn = view.t["credit_notes"][["credit_note_number", "entry_id", "vat"]].rename(
-        columns={"credit_note_number": "doc"}
-    )
+    inv = view.t["sales_invoices"][["invoice_number", "entry_id", "vat"]].rename(columns={"invoice_number": "doc"})
+    cn = view.t["credit_notes"][["credit_note_number", "entry_id", "vat"]].rename(columns={"credit_note_number": "doc"})
     cn = cn.assign(vat=-cn["vat"])
     register = pd.concat([inv, cn], ignore_index=True)
     expected = register.groupby("entry_id")["vat"].sum()
-    frame = (
-        pd.DataFrame({"ledger": ledger}).join(expected.rename("register"), how="left").fillna({"register": 0})
-    )
+    frame = pd.DataFrame({"ledger": ledger}).join(expected.rename("register"), how="left").fillna({"register": 0})
     frame["register"] = frame["register"].astype("int64")
     docs = register.groupby("entry_id")["doc"].first()
     bad = frame[frame["ledger"] != frame["register"]].reset_index()
@@ -263,19 +255,13 @@ def vat05_input(view: LedgerView, rule: Rule) -> Outcome:
                     "amount_paisa": amount,
                     "evidence": evidence_from(
                         frame,
-                        [
-                            c
-                            for c in ("supplier_party_code", "supplier_pan_token", "tax", "claimable")
-                            if c in frame
-                        ],
+                        [c for c in ("supplier_party_code", "supplier_pan_token", "tax", "claimable") if c in frame],
                     ),
                 }
             )
         )
 
-    b = bills.reset_index().assign(
-        claimable=claim.to_numpy(), posted=input_vat.reindex(bills["entry_id"]).to_numpy()
-    )
+    b = bills.reset_index().assign(claimable=claim.to_numpy(), posted=input_vat.reindex(bills["entry_id"]).to_numpy())
     no_pan = b[(b["supplier_pan_token"] == "") & (b["posted"] > 0)]
     emit(
         no_pan,
@@ -335,9 +321,7 @@ def vat05_input(view: LedgerView, rule: Rule) -> Outcome:
         "no supplier PAN; input VAT " + ex_no_pan["posted"].astype("str"),
         ex_no_pan["posted"],
     )
-    ex_bad = ex[
-        (ex["posted"] != ex["claimable_tax"]) | ((ex["tax_classification"] == "EXEMPT") & (ex["posted"] != 0))
-    ]
+    ex_bad = ex[(ex["posted"] != ex["claimable_tax"]) | ((ex["tax_classification"] == "EXEMPT") & (ex["posted"] != 0))]
     emit(
         ex_bad,
         "purchase_expense",
@@ -356,9 +340,7 @@ def vat05_input(view: LedgerView, rule: Rule) -> Outcome:
                     "entity_type": "journal_entry",
                     "entry_id": orphan["entry_id"],
                     "expected": "input VAT only from a supplier bill or expense",
-                    "observed": "1210 posting "
-                    + orphan["posted"].astype("str")
-                    + " with no purchase document",
+                    "observed": "1210 posting " + orphan["posted"].astype("str") + " with no purchase document",
                     "amount_paisa": orphan["posted"].abs(),
                     "evidence": evidence_from(orphan, ["posted"]),
                 }
@@ -480,8 +462,7 @@ def _numbering(docs: pd.DataFrame, number_col: str, entity_type: str) -> list[pd
                         "document_ref": after[number_col],
                         "expected": f"{series}{int(prev) + 1} next in sequence",
                         "observed": f"{int(nxt - prev - 1)} number(s) missing before {series}{int(nxt)}",
-                        "evidence": [{"series": series, "previous": int(prev), "next": int(nxt)}]
-                        * len(after),
+                        "evidence": [{"series": series, "previous": int(prev), "next": int(nxt)}] * len(after),
                     }
                 )
             )
@@ -572,12 +553,8 @@ def cn01_credit_notes(view: LedgerView, rule: Rule) -> Outcome:
         "credit_note_line",
     )
     matched = joined[joined["quantity_inv"].notna()].copy()
-    returned = matched.groupby(["source_invoice_number", "source_invoice_line_no"])["quantity"].transform(
-        "sum"
-    )
-    over = matched[
-        (returned > matched["quantity_inv"] + 1e-9) | (matched["item_code"] != matched["item_code_inv"])
-    ]
+    returned = matched.groupby(["source_invoice_number", "source_invoice_line_no"])["quantity"].transform("sum")
+    over = matched[(returned > matched["quantity_inv"] + 1e-9) | (matched["item_code"] != matched["item_code_inv"])]
     emit(
         over,
         "returned quantity <= invoiced quantity, same item",
@@ -590,10 +567,7 @@ def cn01_credit_notes(view: LedgerView, rule: Rule) -> Outcome:
     emit(
         excess,
         "credit value <= the invoice line's value for the quantity returned",
-        "credit "
-        + excess["taxable"].astype("str")
-        + " vs "
-        + proportional[excess.index].astype("int64").astype("str"),
+        "credit " + excess["taxable"].astype("str") + " vs " + proportional[excess.index].astype("int64").astype("str"),
         excess["taxable"] - proportional[excess.index].astype("int64"),
         "credit_note_line",
     )

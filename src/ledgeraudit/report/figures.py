@@ -35,9 +35,7 @@ BASELINE = "#c3c2b7"
 STATUS = {"good": "#0ca30c", "warning": "#fab219", "serious": "#ec835a", "critical": "#d03b3b"}
 
 SEQUENTIAL_CMAP = LinearSegmentedColormap.from_list("ledger_seq", SEQUENTIAL)
-DIVERGING_CMAP = LinearSegmentedColormap.from_list(
-    "ledger_div", [DIVERGING_LOW, DIVERGING_MID, DIVERGING_HIGH]
-)
+DIVERGING_CMAP = LinearSegmentedColormap.from_list("ledger_div", [DIVERGING_LOW, DIVERGING_MID, DIVERGING_HIGH])
 
 STYLE: Any = {
     "figure.facecolor": SURFACE,

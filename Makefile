@@ -1,8 +1,9 @@
 # Every target runs inside the locked uv environment. `make all` reproduces every output.
 UV ?= uv
-RUN = $(UV) run --frozen ledgeraudit
+# A fixed hash seed keeps every set iteration order identical between runs.
+RUN = PYTHONHASHSEED=0 $(UV) run --frozen ledgeraudit
 
-.PHONY: setup baseline eda rules analytics all check test lint typecheck clean-outputs
+.PHONY: setup baseline eda rules analytics inject all check test lint typecheck clean-outputs
 
 setup:
 	$(UV) sync --frozen
@@ -18,6 +19,9 @@ rules:
 
 analytics:
 	$(RUN) analytics
+
+inject:
+	$(RUN) inject
 
 all:
 	$(RUN) all

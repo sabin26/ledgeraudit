@@ -31,21 +31,17 @@ def insert_events(events: pd.DataFrame, new: pd.DataFrame) -> tuple[pd.DataFrame
     # Batch sealing makes small timestamp regressions, so search the running maximum of entry times.
     running = base["entered_at"].cummax().to_numpy()
     positions = np.searchsorted(running, new["entered_at"].to_numpy(), side="right")
-    order = np.argsort(positions, kind="stable")
+    order = np.lexsort((new["entered_at"].to_numpy(), positions))
     new = new.iloc[order].reset_index(drop=True)
     positions = positions[order]
-    keys = np.concatenate(
-        [np.arange(len(base), dtype="float64"), positions - 0.5 + np.arange(len(new)) * 1e-6]
-    )
+    keys = np.concatenate([np.arange(len(base), dtype="float64"), positions - 0.5 + np.arange(len(new)) * 1e-6])
     merged = pd.concat([base, new], ignore_index=True)
     merged = merged.iloc[np.argsort(keys, kind="stable")].reset_index(drop=True)
     first = int(positions.min()) if len(positions) else len(base)
     return renumber(merged, first), first
 
 
-def delete_events(
-    events: pd.DataFrame, sequences: list[int], *, renumber_after: bool
-) -> tuple[pd.DataFrame, int]:
+def delete_events(events: pd.DataFrame, sequences: list[int], *, renumber_after: bool) -> tuple[pd.DataFrame, int]:
     """Remove events by tenant_sequence and optionally close the gap.
 
     Returns the events and the first changed position."""

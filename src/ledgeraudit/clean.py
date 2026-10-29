@@ -64,51 +64,27 @@ def tag_burst(tables: Tables) -> Tables:
         **{FLAG: _flag_from(out["journal_lines"], "entry_id", je, "entry_id")}
     )
     out["sales_invoice_lines"] = out["sales_invoice_lines"].assign(
-        **{
-            FLAG: _flag_from(
-                out["sales_invoice_lines"], "invoice_number", out["sales_invoices"], "invoice_number"
-            )
-        }
+        **{FLAG: _flag_from(out["sales_invoice_lines"], "invoice_number", out["sales_invoices"], "invoice_number")}
     )
     out["credit_note_lines"] = out["credit_note_lines"].assign(
-        **{
-            FLAG: _flag_from(
-                out["credit_note_lines"], "credit_note_number", out["credit_notes"], "credit_note_number"
-            )
-        }
+        **{FLAG: _flag_from(out["credit_note_lines"], "credit_note_number", out["credit_notes"], "credit_note_number")}
     )
     for name in ("payments", "customer_receipts", "supplier_payments", "purchase_expenses"):
         out[name] = out[name].assign(**{FLAG: _flag_from(out[name], "entry_id", je, "entry_id")})
     out["payment_allocations"] = out["payment_allocations"].assign(
-        **{
-            FLAG: _flag_from(
-                out["payment_allocations"], "payment_entry_id", out["payments"], "payment_entry_id"
-            )
-        }
+        **{FLAG: _flag_from(out["payment_allocations"], "payment_entry_id", out["payments"], "payment_entry_id")}
     )
     out["receivable_balances"] = out["receivable_balances"].assign(
-        **{
-            FLAG: _flag_from(
-                out["receivable_balances"], "invoice_number", out["sales_invoices"], "invoice_number"
-            )
-        }
+        **{FLAG: _flag_from(out["receivable_balances"], "invoice_number", out["sales_invoices"], "invoice_number")}
     )
     out["supplier_payment_allocations"] = out["supplier_payment_allocations"].assign(
-        **{
-            FLAG: _flag_from(
-                out["supplier_payment_allocations"], "payment_id", out["supplier_payments"], "payment_id"
-            )
-        }
+        **{FLAG: _flag_from(out["supplier_payment_allocations"], "payment_id", out["supplier_payments"], "payment_id")}
     )
     out["purchase_bill_lines"] = out["purchase_bill_lines"].assign(
         **{FLAG: _flag_from(out["purchase_bill_lines"], "bill_id", out["purchase_bills"], "bill_id")}
     )
     out["goods_receipt_lines"] = out["goods_receipt_lines"].assign(
-        **{
-            FLAG: _flag_from(
-                out["goods_receipt_lines"], "goods_receipt_id", out["goods_receipts"], "goods_receipt_id"
-            )
-        }
+        **{FLAG: _flag_from(out["goods_receipt_lines"], "goods_receipt_id", out["goods_receipts"], "goods_receipt_id")}
     )
     out["purchase_orders"] = out["purchase_orders"].assign(
         **{FLAG: npt_date(out["purchase_orders"]["created_at_utc"]).isin(days)}
@@ -123,9 +99,7 @@ def tag_burst(tables: Tables) -> Tables:
     out["inventory_transfer_lines"] = out["inventory_transfer_lines"].assign(
         **{FLAG: out["inventory_transfer_lines"]["requested_on"].isin(days)}
     )
-    out["audit_events"] = out["audit_events"].assign(
-        **{FLAG: npt_date(out["audit_events"]["entered_at"]).isin(days)}
-    )
+    out["audit_events"] = out["audit_events"].assign(**{FLAG: npt_date(out["audit_events"]["entered_at"]).isin(days)})
     return out
 
 
@@ -141,9 +115,7 @@ def cleaning_log(tagged: Tables) -> pd.DataFrame:
                 "rows_removed": removed if name != "audit_events" else 0,
                 "rows_on_burst_days": removed,
                 "rows_clean": len(frame) - (removed if name != "audit_events" else 0),
-                "note": "kept in full: hash chain interleaves burst-day events"
-                if name == "audit_events"
-                else "",
+                "note": "kept in full: hash chain interleaves burst-day events" if name == "audit_events" else "",
             }
         )
     return pd.DataFrame(rows)

@@ -80,9 +80,7 @@ def at01_chain(view: LedgerView, rule: Rule, payload: list[bytes] | None = None)
                     "document_ref": hashes["resource_id"],
                     "expected": "event_hash recomputes from the event's fields",
                     "observed": "stored hash differs (" + hashes["action_name"] + ")",
-                    "evidence": evidence_from(
-                        hashes, ["tenant_sequence", "action_name", "resource_id", "event_hash"]
-                    ),
+                    "evidence": evidence_from(hashes, ["tenant_sequence", "action_name", "resource_id", "event_hash"]),
                 }
             )
         )
@@ -122,9 +120,7 @@ def at01_chain(view: LedgerView, rule: Rule, payload: list[bytes] | None = None)
                     "document_ref": late["resource_id"],
                     "expected": f"entered no more than {limit:.0f} s before the previous event",
                     "observed": late["seconds"].map(lambda v: f"{-v:.1f} s earlier"),
-                    "evidence": evidence_from(
-                        late, ["tenant_sequence", "action_name", "entered_at_utc", "seconds"]
-                    ),
+                    "evidence": evidence_from(late, ["tenant_sequence", "action_name", "entered_at_utc", "seconds"]),
                 }
             )
         )

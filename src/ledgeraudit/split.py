@@ -63,10 +63,7 @@ class Fold:
 def expanding_folds(train_fy_months: list[int], min_train: int) -> list[Fold]:
     """Expanding-window folds (Bergmeir and Benitez 2012): train on months 1..k, validate on k+1."""
     months = sorted(train_fy_months)
-    folds = [
-        Fold(i + 1, tuple(months[: min_train + i]), months[min_train + i])
-        for i in range(len(months) - min_train)
-    ]
+    folds = [Fold(i + 1, tuple(months[: min_train + i]), months[min_train + i]) for i in range(len(months) - min_train)]
     if len(folds) < 3:
         raise ValueError("at least 3 expanding-window folds are required")
     return folds
