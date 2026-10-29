@@ -7,6 +7,7 @@ import logging
 import sys
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from ledgeraudit.config import load_config
 from ledgeraudit.context import Context
@@ -52,15 +53,18 @@ ORDER: tuple[str, ...] = (
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ledgeraudit")
-    parser.add_argument("step", choices=[*ORDER, "all"])
+    parser.add_argument("steps", nargs="+", choices=[*ORDER, "all"], help="steps to run in this order, or all")
     parser.add_argument("--config", default=None, help="path to a YAML config (default: config/default.yaml)")
+    parser.add_argument("--outputs", default=None, help="write outputs to this directory instead of the config's")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    cfg = load_config(args.config)
-    run = start_run(cfg, args.step)
+    overrides = {"paths": {"outputs_dir": str(Path(args.outputs).resolve())}} if args.outputs else None
+    cfg = load_config(args.config, overrides)
+    names = list(ORDER) if "all" in args.steps else list(args.steps)
+    # One run record for every step of this invocation, so the results summary never mixes runs.
+    run = start_run(cfg, "all" if "all" in args.steps else "+".join(names))
     ctx = Context(cfg=cfg, run=run)
     registry = _steps()
-    names = list(ORDER) if args.step == "all" else [args.step]
     started = time.perf_counter()
     for name in names:
         t0 = time.perf_counter()

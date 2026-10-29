@@ -9,13 +9,44 @@ from typing import Any
 
 import pandas as pd
 
-SUBTLE = ("V24", "V25", "V26", "V27", "V28", "V29", "V30")
+from ledgeraudit.inject.catalogue import SUBTLE
+
+
+class MixedRunsError(RuntimeError):
+    """The summary would combine outputs of different code versions."""
 
 
 def latest_run(outputs: Path, metric: str) -> str:
     """The most recent run directory that recorded `metric` (run ids sort by UTC timestamp)."""
     runs = sorted(p.parent.parent.name for p in (outputs / "runs").glob(f"*/metrics/{metric}.json"))
     return runs[-1] if runs else "not run"
+
+
+def run_provenance(outputs: Path, runs: dict[str, str]) -> pd.DataFrame:
+    """Commit and uncommitted-changes status of the run behind each output. Fails when the outputs come from
+    different commits, or from more than one run while any of them had uncommitted changes (its code is then
+    unknown), so the summary never mixes code versions."""
+    rows = []
+    for output, run_id in runs.items():
+        record = outputs / "runs" / run_id / "run.json"
+        git = json.loads(record.read_text(encoding="utf-8")).get("git", {}) if record.exists() else {}
+        rows.append(
+            {
+                "output": output,
+                "run_id": run_id,
+                "commit": str(git.get("short_hash", "unknown")),
+                "uncommitted_changes": bool(git.get("dirty", True)),
+            }
+        )
+    table = pd.DataFrame(rows, columns=["output", "run_id", "commit", "uncommitted_changes"])
+    used = table[table["run_id"] != "not run"]
+    if used["commit"].nunique() > 1:
+        raise MixedRunsError(f"outputs come from different commits: {sorted(set(used['commit']))}; run `make all`")
+    if used["uncommitted_changes"].any() and used["run_id"].nunique() > 1:
+        raise MixedRunsError(
+            "outputs come from several runs, at least one with uncommitted changes; run `make all` in one invocation"
+        )
+    return table
 
 
 STEPS = ("baseline", "eda", "rules", "analytics", "inject", "features", "train", "evaluate", "explain", "tableau")
@@ -92,9 +123,10 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
         "",
         "## Runs",
         "",
-        _md(pd.DataFrame({"output": list(runs), "run_id": list(runs.values())})),
+        _md(run_provenance(outputs, runs)),
         "",
-        "Run directories are under `outputs/runs/<run_id>/` (config, package versions, seeds, metrics).",
+        "Run directories are under `outputs/runs/<run_id>/` (config, package versions, seeds, metrics, git commit). "
+        "The summary refuses to combine runs of different commits.",
         "",
     ]
 

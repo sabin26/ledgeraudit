@@ -16,6 +16,7 @@ from ledgeraudit.evaluate.detectors import EvalWorld, decision_rules
 from ledgeraudit.explain import shap_analysis as sa
 from ledgeraudit.explain.outputs import NO_PARTICIPANTS, l3_findings, opaque, rubric, transparent
 from ledgeraudit.inject import worlds as worlds_mod
+from ledgeraudit.inject.catalogue import SUBTLE
 from ledgeraudit.models.data import align, load_features
 from ledgeraudit.models.train import probability_interval
 from ledgeraudit.registry import Rule, load_registry
@@ -120,7 +121,7 @@ def run(ctx: Context) -> None:
         low, high = probability_interval(framework, align(w.frame, trained["train_columns"]))
         v, _ = sa.contributions(framework.model, x_w)
         findings = worlds_mod.load_frame(worlds_dir(ctx) / w.name, "findings")
-        model_f = l3_findings(w.frame, p >= tau, p, low, high, v, columns, tau)
+        model_f = l3_findings(w.frame, p >= tau, p, low, high, v, columns, tau, _amounts(w))
         flagged = set(w.frame.index[w.flags["framework"]])
         t_parts.append(transparent(findings, model_f, flagged).assign(world=w.name))
         raw_score = framework.model.predict_proba(x_w)[:, 1]
@@ -165,7 +166,7 @@ def run(ctx: Context) -> None:
     p_clean = clean.scores["xgboost_integrated"]
     low_c, high_c = probability_interval(framework, x_clean)
     v_clean, _ = sa.contributions(framework.model, x_clean[columns])
-    clean_l3 = l3_findings(clean.frame, p_clean >= tau, p_clean, low_c, high_c, v_clean, columns, tau)
+    clean_l3 = l3_findings(clean.frame, p_clean >= tau, p_clean, low_c, high_c, v_clean, columns, tau, _amounts(clean))
     clean_l3.assign(split="test", in_clean_population=True).to_parquet(
         out_dir / "clean_test_layer3.parquet", index=False
     )
@@ -206,9 +207,15 @@ def run(ctx: Context) -> None:
     )
 
 
+def _amounts(world: EvalWorld) -> np.ndarray:
+    if world.amount_paisa is None:
+        raise ValueError(f"world {world.name} was loaded without its journal amounts")
+    return world.amount_paisa
+
+
 def _examples(y: np.ndarray, p: np.ndarray, types: np.ndarray, tau: float, by_rules: np.ndarray) -> dict[str, int]:
     """Highest-probability true positive, false positive flagged by Layer 3 alone, and subtle violation caught."""
-    subtle = np.array([any(t in str(v) for t in ("V24", "V25", "V26", "V27", "V28", "V29", "V30")) for v in types])
+    subtle = np.array([any(t in str(v).split(",") for t in SUBTLE) for v in types])
     out: dict[str, int] = {}
     tp = np.flatnonzero((y == 1) & (p >= tau) & ~subtle)
     fp = np.flatnonzero((y == 0) & (p >= tau) & ~by_rules)

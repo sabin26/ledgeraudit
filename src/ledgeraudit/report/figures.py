@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 
-from ledgeraudit.report.tables import _record_caption
+from ledgeraudit.report.tables import record_caption
 
 CATEGORICAL = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 SEQUENTIAL = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
@@ -102,7 +102,7 @@ def save_figure(fig: Figure, directory: Path, name: str, caption: str, run_dir: 
             target.mkdir(parents=True, exist_ok=True)
             fig.savefig(target / f"{name}.png", dpi=300, metadata={"Software": None})
             fig.savefig(target / f"{name}.svg", metadata={"Date": None, "Creator": None})
-            _record_caption(target / "captions.md", name, caption)
+            record_caption(target / "captions.md", name, caption)
     plt.close(fig)
 
 

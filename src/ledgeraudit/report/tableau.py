@@ -39,6 +39,12 @@ def findings_extract(findings: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _amount_npr(world: EvalWorld) -> np.ndarray:
+    if world.amount_paisa is None:
+        raise ValueError(f"world {world.name} was loaded without its journal amounts")
+    return world.amount_paisa / 100
+
+
 def entry_scores(worlds: list[EvalWorld], journal: pd.DataFrame) -> pd.DataFrame:
     """One row per entry and world: the framework model's probability, the framework flag and the label."""
     je = journal.set_index("entry_id")
@@ -56,7 +62,7 @@ def entry_scores(worlds: list[EvalWorld], journal: pd.DataFrame) -> pd.DataFrame
                     "bs_month": je["bs_month"].reindex(ids).to_numpy(),
                     "branch_code": w.frame["branch_code"].to_numpy(),
                     "document_kind": w.frame["document_kind"].to_numpy(),
-                    "amount_npr": np.round(np.expm1(w.frame["log_amount"].to_numpy(dtype=float)), 2),
+                    "amount_npr": _amount_npr(w),
                     "probability": w.scores["xgboost_integrated"],
                     "flagged_by_rules": w.flags["L1+L2"],
                     "flagged_by_framework": w.flags["framework"],

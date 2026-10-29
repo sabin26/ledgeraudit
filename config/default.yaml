@@ -102,6 +102,11 @@ evaluation:
     tolerable_rate: 0.05
     repetitions: 1000
   top_errors: 20
+  # Robustness (docs/analysis_plan.md §8): training seeds, leave-one-type-out over every type (`all`) or a list,
+  # and the burst-days-kept sensitivity.
+  seed_retrains: 5
+  leave_one_type_out: all
+  burst_days_kept: true
 
 explain:
   top_k_local: 5

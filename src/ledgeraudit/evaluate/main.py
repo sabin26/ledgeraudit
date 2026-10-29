@@ -68,17 +68,18 @@ def _test_worlds(
         log_frame = worlds_mod.load_frame(directory, "injection_log")
         log_frame = log_frame[log_frame["split"] == "test"].reset_index(drop=True)
         seg, days = segment_entries(worlds_mod.load_frame(directory, "findings"))
-        world = EvalWorld(spec.name, spec.replicate, frame, log_frame, seg, days)
-        score_world(world, trained, registry)
-        out.append(world)
         tables = worlds_mod.load_tables(ctx.tagged, directory)
         je = tables["journal_entries"].set_index("entry_id")
+        paisa = je.loc[frame.index, "debit_total"].to_numpy(dtype="int64")
+        world = EvalWorld(spec.name, spec.replicate, frame, log_frame, seg, days, amount_paisa=paisa)
+        score_world(world, trained, registry)
+        out.append(world)
         amounts.append(
             pd.DataFrame(
                 {
                     "entry_id": frame.index,
                     "month": frame["fy_month_meta"].to_numpy(),
-                    "amount": je.loc[frame.index, "debit_total"].to_numpy(),
+                    "amount": paisa,
                 }
             )
         )
@@ -98,7 +99,9 @@ def _clean_world(ctx: Context, registry: dict[str, Rule], trained: dict[str, Any
             "target_layer": pd.Series(dtype="str"),
         }
     )
-    world = EvalWorld("clean", 0, frame, empty, seg, days)
+    je = ctx.tagged["journal_entries"].set_index("entry_id")
+    paisa = je.loc[frame.index, "debit_total"].to_numpy(dtype="int64")
+    world = EvalWorld("clean", 0, frame, empty, seg, days, amount_paisa=paisa)
     score_world(world, trained, registry)
     return world
 
@@ -346,7 +349,7 @@ def _has_type(vtype: str) -> Callable[[pd.DataFrame], pd.Series]:
 
 
 def robustness(ctx: Context, registry: dict[str, Rule], trained: dict[str, Any]) -> dict[str, Any]:
-    from ledgeraudit import calendar, clean, split
+    from ledgeraudit import clean
     from ledgeraudit.features.build import build_reference
     from ledgeraudit.inject.base import fit_train_model
     from ledgeraudit.steps import features_dir, reference_for
@@ -434,12 +437,17 @@ def robustness(ctx: Context, registry: dict[str, Rule], trained: dict[str, Any])
         valid_frame[valid_frame["split"] == "validation"],
     )
     main_worlds, _ = _test_worlds(ctx, registry, trained)
-    for i in range(5):
+    ev = cfg["evaluation"]
+    for i in range(int(ev["seed_retrains"])):
         refit = rb.retrain_framework(inputs, train_frame, valid_frame, derive_seed(cfg.seed, "robust", "seed", i))
         result = rb.evaluate_framework(main_worlds, refit, registry, inputs.resamples, cfg.seed)
         rows.append({"analysis": "training seed", "setting": f"seed {i + 1}"} | result)
     loto_rows = []
-    for vtype in sorted(set(pd.concat([w.log["violation_type"] for w in main_worlds]))):
+    all_types = sorted(set(pd.concat([w.log["violation_type"] for w in main_worlds])))
+    loto_types = (
+        all_types if ev["leave_one_type_out"] == "all" else [t for t in all_types if t in ev["leave_one_type_out"]]
+    )
+    for vtype in loto_types:
         refit = rb.retrain_framework(
             inputs,
             train_frame,
@@ -471,7 +479,33 @@ def robustness(ctx: Context, registry: dict[str, Rule], trained: dict[str, Any])
         "Leave-one-type-out: recall on type V when the framework model is trained without V (test replicates)",
         digits=3,
     )
-    # Burst days kept (sensitivity only): the whole population, split by BS month, burst days not missing.
+    if bool(ev["burst_days_kept"]):
+        rows.append(_burst_days_kept(ctx, inputs, registry, worlds_for))
+    table = pd.DataFrame(rows)
+    write_table(
+        table,
+        ctx.tables_dir,
+        "robustness",
+        f"Robustness of the framework: injection rate, magnitude scale, training seed and burst days kept "
+        f"({reps} test replicates each unless stated; seeds use the 10 main test replicates)",
+        digits=4,
+    )
+    figs.robustness_figure(table, ctx)
+    return {"robustness": rows, "leave_one_type_out": loto_rows}
+
+
+def _burst_days_kept(
+    ctx: Context,
+    inputs: rb.Inputs,
+    registry: dict[str, Rule],
+    worlds_for: Callable[[str, float, float, rb.Inputs], list[EvalWorld]],
+) -> dict[str, Any]:
+    """Burst days kept (sensitivity only): the whole population, split by BS month, burst days not missing."""
+    from ledgeraudit import split
+    from ledgeraudit.features.build import build_reference
+    from ledgeraudit.inject.base import fit_train_model
+
+    cfg, inj = ctx.cfg, ctx.cfg["injection"]
     kept_entries = ctx.tagged["journal_entries"]
     kept_splits = split.entry_splits(kept_entries, cfg, check=False)
     kept_train = set(kept_splits.loc[kept_splits["split"] == "train", "entry_id"])
@@ -515,16 +549,4 @@ def robustness(ctx: Context, registry: dict[str, Rule], trained: dict[str, Any])
     result = rb.evaluate_framework(
         worlds_for("burst", float(inj["rate"]), 1.0, kept), refit, registry, inputs.resamples, cfg.seed
     )
-    rows.append({"analysis": "burst days", "setting": "kept (sensitivity)"} | result)
-    table = pd.DataFrame(rows)
-    write_table(
-        table,
-        ctx.tables_dir,
-        "robustness",
-        f"Robustness of the framework: injection rate, magnitude scale, training seed and burst days kept "
-        f"({reps} test replicates each unless stated; seeds use the 10 main test replicates)",
-        digits=4,
-    )
-    figs.robustness_figure(table, ctx)
-    del calendar
-    return {"robustness": rows, "leave_one_type_out": loto_rows}
+    return {"analysis": "burst days", "setting": "kept (sensitivity)"} | result

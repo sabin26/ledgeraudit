@@ -11,6 +11,7 @@ import pandas as pd
 
 from ledgeraudit.evaluate.metrics import expected_calibration_error
 from ledgeraudit.explain.shap_analysis import readable
+from ledgeraudit.money import format_npr
 from ledgeraudit.registry import FINDING_COLUMNS, STATUS, Rule
 
 PROVENANCE = (
@@ -33,8 +34,10 @@ def l3_findings(
     shap_values: np.ndarray,
     columns: list[str],
     tau: float,
+    amount_paisa: np.ndarray,
 ) -> pd.DataFrame:
-    """One Layer 3 finding per entry the model flags (probability >= tau), with its interval and top-5 SHAP."""
+    """One Layer 3 finding per entry the model flags (probability >= tau), with its interval and top-5 SHAP.
+    `amount_paisa` is the entry's debit total from the journal, aligned with `frame`."""
     idx = np.flatnonzero(flagged)
     rows = []
     ids = frame.index.to_numpy()
@@ -66,8 +69,8 @@ def l3_findings(
                 "branch_code": str(frame.iloc[i]["branch_code"]),
                 "business_date": str(frame.iloc[i].get("business_date", ""))[:10],
                 "bs_period": "",
-                "amount_paisa": round(np.expm1(frame.iloc[i]["log_amount"]) * 100),
-                "amount_npr": f"{np.expm1(frame.iloc[i]['log_amount']):.2f}",
+                "amount_paisa": int(amount_paisa[i]),
+                "amount_npr": format_npr(int(amount_paisa[i])),
                 "expected": f"probability below the review threshold {tau:.3f}",
                 "observed": f"calibrated probability {probability[i]:.3f} "
                 f"(5th-95th percentile over 10 retrains: {low[i]:.3f}-{high[i]:.3f})",

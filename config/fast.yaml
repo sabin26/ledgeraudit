@@ -1,0 +1,34 @@
+# Smoke-run settings (`make smoke`): the whole pipeline end to end in a fraction of the time of `make all`, with
+# outputs kept apart from outputs/. Numbers from this config are for checking that the code runs, never results.
+extends: default.yaml
+
+paths:
+  outputs_dir: .cache/fast-outputs
+
+injection:
+  test_replicates: 2
+  robustness_rates: []
+  robustness_replicates: 1
+  magnitude_scales: [2.0]
+
+models:
+  xgboost:
+    grid:
+      max_depth: [3]
+      learning_rate: [0.1]
+      n_estimators: [100]
+      min_child_weight: [1]
+  logistic_regression:
+    C_grid: [1.0]
+  bootstrap_retrains: 3
+
+evaluation:
+  bootstrap_resamples: 100
+  sampling:
+    repetitions: 50
+  seed_retrains: 1
+  leave_one_type_out: [V24]
+  burst_days_kept: false
+
+explain:
+  random_k_repeats: 3

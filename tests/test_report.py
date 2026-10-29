@@ -6,9 +6,10 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from ledgeraudit.registry import FINDING_COLUMNS, STATUS, load_registry
-from ledgeraudit.report import summary, tableau
+from ledgeraudit.report import findings_report, summary, tableau
 from ledgeraudit.report.findings_report import violation_report
 
 REG = load_registry()
@@ -103,14 +104,77 @@ def test_tableau_sampling_and_type_extracts_are_tidy() -> None:
     assert set(melted["detector"]) == {"L1", "framework"}
 
 
+def _run(root: Path, run_id: str, steps: tuple[str, ...], commit: str, dirty: bool) -> None:
+    (root / "runs" / run_id / "metrics").mkdir(parents=True)
+    for step in steps:
+        (root / "runs" / run_id / "metrics" / f"{step}.json").write_text("{}")
+    (root / "runs" / run_id / "metrics" / "runtime.json").write_text(json.dumps({"seconds": {"inject": 5.0}}))
+    (root / "runs" / run_id / "run.json").write_text(json.dumps({"git": {"short_hash": commit, "dirty": dirty}}))
+
+
 def test_summary_helpers(tmp_path: Path) -> None:
-    for run, step in (("20260101T000000Z_a", "evaluate"), ("20260102T000000Z_b", "evaluate")):
-        (tmp_path / "runs" / run / "metrics").mkdir(parents=True)
-        (tmp_path / "runs" / run / "metrics" / f"{step}.json").write_text("{}")
-        (tmp_path / "runs" / run / "metrics" / "runtime.json").write_text(json.dumps({"seconds": {"inject": 5.0}}))
+    _run(tmp_path, "20260101T000000Z_a", ("evaluate",), "a", False)
+    _run(tmp_path, "20260102T000000Z_b", ("evaluate",), "b", False)
     assert summary.latest_run(tmp_path, "evaluate") == "20260102T000000Z_b"
     assert summary.latest_run(tmp_path, "explain") == "not run"
     timings = summary.step_timings(tmp_path, {"train": 2.0})
     assert timings == {"inject": 5.0, "train": 2.0}
     table = summary._md(pd.DataFrame({"a": [889.0, 0.1234, float("nan")]}))
     assert "| 889 |" in table and "| 0.123 |" in table and "| n/a |" in table
+
+
+def test_run_provenance_refuses_mixed_code_versions(tmp_path: Path) -> None:
+    _run(tmp_path, "20260101T000000Z_a", ("inject",), "a", False)
+    _run(tmp_path, "20260102T000000Z_a", ("evaluate",), "a", False)
+    _run(tmp_path, "20260103T000000Z_b", ("explain",), "b", False)
+    same = {"inject": "20260101T000000Z_a", "evaluate": "20260102T000000Z_a", "explain": "not run"}
+    table = summary.run_provenance(tmp_path, same)
+    assert table["commit"].tolist() == ["a", "a", "unknown"]
+    with pytest.raises(summary.MixedRunsError, match="different commits"):
+        summary.run_provenance(tmp_path, {**same, "explain": "20260103T000000Z_b"})
+    _run(tmp_path, "20260104T000000Z_a", ("explain",), "a", True)
+    with pytest.raises(summary.MixedRunsError, match="uncommitted"):
+        summary.run_provenance(tmp_path, {**same, "explain": "20260104T000000Z_a"})
+    # One invocation with uncommitted changes is consistent with itself.
+    assert len(summary.run_provenance(tmp_path, {"explain": "20260104T000000Z_a"})) == 1
+
+
+def test_collect_dates_layer3_findings_and_orders_by_severity(tmp_path: Path) -> None:
+    l1 = pd.DataFrame([_finding("L1-VAT-01", "high", "e2", "x") | {"bs_period": "2083-05", "layer": 1}])
+    l2 = pd.DataFrame([_finding("L2-MAT-01", "info", "", "y") | {"bs_period": "2083-05", "layer": 2}])
+    l3 = pd.DataFrame([_finding("L3-XGB-01", "medium", "e1", "z") | {"business_date": "", "layer": 3}])
+    l1.to_parquet(tmp_path / "layer1_natural.parquet")
+    l2.to_parquet(tmp_path / "layer2_natural.parquet")
+    l3.to_parquet(tmp_path / "clean_test_layer3.parquet")
+    journal = _tables()["journal_entries"].assign(bs_year=2084, bs_month=[1, 2])
+    out = findings_report.collect(tmp_path, journal)
+    assert out["severity"].tolist() == ["high", "medium", "info"]
+    layer3 = out[out["rule_id"] == "L3-XGB-01"].iloc[0]
+    assert layer3["bs_period"] == "2084-01" and layer3["business_date"] == "2026-07-17"
+
+
+def test_entry_scores_take_amounts_from_the_journal() -> None:
+    import numpy as np
+
+    from ledgeraudit.evaluate.detectors import EvalWorld
+
+    frame = pd.DataFrame(
+        {
+            "label": [1, 0],
+            "branch_code": ["HO", "BTL"],
+            "document_kind": ["INVOICE", "PURCHASE_BILL"],
+            "violation_types": ["V24", ""],
+            "log_amount": [0.0, 0.0],  # deliberately inconsistent: never used for money
+        },
+        index=pd.Index(["e1", "new-entry"], name="entry_id"),
+    )
+    world = EvalWorld("test-r01", 1, frame, pd.DataFrame(), set(), 0, amount_paisa=np.array([11300, 5]))
+    world.scores["xgboost_integrated"] = np.array([0.9, 0.1])
+    world.flags.update({"L1+L2": np.array([False, False]), "framework": np.array([True, False])})
+    out = tableau.entry_scores([world], _tables()["journal_entries"].assign(bs_month=[1, 2]))
+    assert out["amount_npr"].tolist() == [113.0, 0.05]
+    assert out["recorded_entry"].tolist() == [True, False]
+    assert out["injected"].tolist() == [True, False]
+    world.amount_paisa = None
+    with pytest.raises(ValueError, match="journal amounts"):
+        tableau.entry_scores([world], _tables()["journal_entries"].assign(bs_month=[1, 2]))

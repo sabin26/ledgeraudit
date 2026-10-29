@@ -43,7 +43,7 @@ packages = ["src/ledgeraudit"]
 [tool.ruff]
 line-length = 120
 target-version = "py314"
-src = ["src", "tests"]
+src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "NPY", "PD002", "PD003"]

@@ -13,10 +13,17 @@ NSA 2024-aligned audit analytics, and Isolation Forest / XGBoost anomaly detecti
 ## Run
 
 ```sh
-make setup      # create the locked environment (uv sync --frozen)
-make all        # reproduce every output from the CSV files
-make check      # ruff, ruff format --check, mypy, pytest
+make setup            # create the locked environment (uv sync --frozen)
+make all              # reproduce every output from the CSV files
+make check            # ruff, ruff format --check, mypy, pytest
+make smoke            # the whole pipeline with reduced settings (config/fast.yaml) into .cache/fast-outputs
+make reproduce-check  # re-run everything into .cache/rerun-outputs and require identical results to outputs/
 ```
+
+`make smoke` only checks that the code runs end to end; its numbers are not results. `make reproduce-check`
+takes as long as `make all`; `scripts/compare_runs.py <outputs_a> <outputs_b>` compares any two output
+directories (every table, metrics file, finding, injection log, Tableau extract and figure must be identical
+apart from runtimes and run ids).
 
 Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 
@@ -41,4 +48,10 @@ SVG), and one record per invocation in `outputs/runs/<timestamp>_<git-short-hash
 config, package versions, seeds, the dataset manifest hash, metrics JSON and figures. Derived caches go to
 `.cache/` (git-ignored).
 
-To use another config: `uv run ledgeraudit <step> --config path/to/config.yaml`.
+Several steps can run in one invocation (`uv run ledgeraudit evaluate explain tableau report`); they share
+one run record. The results summary refuses to combine runs of different commits, or several runs when any had
+uncommitted changes.
+
+To use another config: `uv run ledgeraudit <step> --config path/to/config.yaml` (a config may start with
+`extends: default.yaml` and list only what it changes, as `config/fast.yaml` does). To write outputs elsewhere:
+`--outputs <dir>`.

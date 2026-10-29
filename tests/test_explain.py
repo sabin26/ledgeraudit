@@ -77,8 +77,13 @@ def test_transparent_outputs_are_traceable_and_opaque_ones_are_not(tmp_path: Pat
     frame.index = pd.Index(["e1", "e2", "e3"])
     values, _ = sa.contributions(model, x.head(3))
     p = np.array([0.9, 0.2, 0.7])
-    model_f = l3_findings(frame, p >= 0.5, p, p - 0.1, p + 0.05, values, list(x.columns), 0.5)
+    model_f = l3_findings(
+        frame, p >= 0.5, p, p - 0.1, p + 0.05, values, list(x.columns), 0.5, np.array([123456, 1, 700])
+    )
     assert model_f["entry_id"].tolist() == ["e1", "e3"]
+    # Amounts come from the journal's integer paisa, never from the log-amount feature.
+    assert model_f["amount_paisa"].tolist() == [123456, 700]
+    assert model_f["amount_npr"].tolist() == ["1234.56", "7.00"]
     assert model_f["probability_interval"].tolist() == ["0.800-0.950", "0.600-0.750"]
     rules_f = pd.DataFrame([_rule_finding("e2", "vat_act.pdf"), _rule_finding("e9", "vat_act.pdf")])
     flagged = {"e1", "e2", "e3"}
@@ -100,3 +105,36 @@ def test_transparent_outputs_are_traceable_and_opaque_ones_are_not(tmp_path: Pat
         t_out, o_out, flagged, REG, sources, tmp_path, flagged, np.array([1, 0, 1]), p, p, stab, fid
     ).set_index("criterion")
     assert float(scores.filter(like="Traceability", axis=0).iloc[0]["transparent"]) < 1.0
+
+
+def test_clean_false_positives_name_what_flagged_each_entry() -> None:
+    from ledgeraudit.evaluate.detectors import EvalWorld
+    from ledgeraudit.explain.main import _clean_false_positives
+    from ledgeraudit.models.train import Threshold
+
+    model, x = _toy_model()
+    frame = x.head(6).copy()
+    frame.index = pd.Index([f"e{i}" for i in range(6)])
+    frame["document_kind"] = "SUPPLIER_PAYMENT_ALLOCATION"
+    frame["flag_L1-DE-01"] = [1.0, 0, 0, 0, 0, 0]  # decision rule
+    frame["flag_L1-TDS-03"] = [0, 1.0, 0, 1.0, 0, 0]  # interpretive: reported, never flags
+    world = EvalWorld("clean", 0, frame, pd.DataFrame(), set(), 0)
+    p = np.array([0.1, 0.9, 0.2, 0.05, 0.6, 0.0])
+    world.scores["xgboost_integrated"] = p
+    world.flags["framework"] = np.array([True, True, False, False, True, False])
+
+    class Framework:
+        def __init__(self) -> None:
+            self.model = model
+
+    trained = {"models": {"xgboost_integrated": Framework()}, "train_columns": list(x.columns)}
+    t = Threshold(0.5, 0, 0, 0, 0)
+    table, feats = _clean_false_positives(world, trained, list(x.columns), t.value, REG)
+    rows = table.set_index("entry_id")
+    assert list(rows.index) == ["e0", "e1", "e4"]
+    assert rows.loc["e0", "flagged_by"] == "L1-DE-01"
+    assert rows.loc["e1", "flagged_by"] == "Layer 3" and rows.loc["e1", "other_findings"] == "L1-TDS-03"
+    assert rows.loc["e4", "other_findings"] == "none"
+    # Drivers are counted over Layer 3 flags only, from positive contributions.
+    assert (feats["times_in_top5_positive"] <= 2).all()
+    assert (feats["share_of_layer3_flags"] <= 1).all()

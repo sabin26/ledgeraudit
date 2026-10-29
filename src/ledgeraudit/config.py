@@ -51,8 +51,16 @@ def resolve_path(value: str | Path) -> Path:
 
 
 def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None = None) -> Config:
-    with open(path or DEFAULT_CONFIG, encoding="utf-8") as handle:
+    """Read a YAML config. A file with `extends: <file>` (relative to its own directory) is merged over that
+    file, so a variant such as config/fast.yaml lists only what it changes."""
+    file = Path(path or DEFAULT_CONFIG)
+    with open(file, encoding="utf-8") as handle:
         raw = yaml.safe_load(handle)
+    parent = raw.pop("extends", None)
+    if parent is not None:
+        base = dict(load_config(file.parent / parent))
+        _merge(base, raw)
+        raw = base
     if overrides:
         _merge(raw, overrides)
     return Config(raw)

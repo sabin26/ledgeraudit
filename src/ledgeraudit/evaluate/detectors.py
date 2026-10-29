@@ -29,6 +29,8 @@ class EvalWorld:
     flags: dict[str, np.ndarray] = field(default_factory=dict)
     scores: dict[str, np.ndarray] = field(default_factory=dict)
     rank_score: np.ndarray | None = None
+    # Entry amount (debit total) in integer paisa from the world's journal, aligned with `frame`.
+    amount_paisa: np.ndarray | None = None
 
     @property
     def y(self) -> np.ndarray:

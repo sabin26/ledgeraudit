@@ -434,3 +434,32 @@ Numbers quoted as evidence come from the pipeline outputs named in the entry.
 - **Decision.** `docs/references.bib` takes every DOI entry's fields from its Crossref record and every arXiv
   entry's from the arXiv API (2026-10-29); Huang et al. (2025), cited in the corrected proposal but not in
   `SOURCES.md`, was added after its DOI resolved (`docs/reference_check.md`).
+
+## Review fixes (after Phase 10)
+
+Changes made after a code and method review. None changes a pre-registered model, feature, rule, calibration,
+threshold or metric; analyses added after the test evaluation are labelled exploratory wherever they appear
+(`docs/analysis_plan.md` §12).
+
+### D-52 Ledger amounts in Layer 3 outputs
+- **Decision.** Layer 3 findings and the Tableau entry extract take the entry amount from the world's journal
+  (`debit_total`, integer paisa) instead of reversing the `log_amount` feature with `expm1`.
+- **Reason.** Money is integer paisa end to end (D-02); the float round trip was exact on every output checked,
+  but only by accident of precision. Outputs are byte-identical before and after the change.
+
+### D-53 Run provenance in the results summary
+- **Decision.** The results summary lists the commit and uncommitted-changes status of the run behind each output
+  and refuses to build when the outputs come from different commits, or from several runs while any had
+  uncommitted changes. The CLI runs several steps in one invocation (one run record).
+- **Reason.** `latest_run` picked the newest run per output, which could silently mix code versions.
+
+### D-54 Reproducibility check and smoke configuration
+- **Decision.** `scripts/compare_runs.py` and `make reproduce-check` re-run the pipeline into a second directory
+  and require every table, metrics file, finding, injection log, Tableau extract and figure to be identical apart
+  from runtimes and run ids. `config/fast.yaml` (`make smoke`) extends the default config with reduced settings
+  and its own outputs directory; configs may `extend` another. Seed retrains, leave-one-type-out types and the
+  burst-days-kept sensitivity became config keys with the pre-registered values as defaults.
+- **Reason.** The determinism evidence was a script outside the repository; an examiner can now repeat it.
+  `PYTHONHASHSEED=0` stays in the Makefile as a safeguard: metrics on the test ledger were identical under two
+  different hash seeds.
+

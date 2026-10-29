@@ -70,10 +70,10 @@ def write_table(frame: pd.DataFrame, directory: Path, name: str, caption: str, d
     frame.to_csv(directory / f"{name}.csv", index=False)
     (directory / f"{name}.tex").write_text(to_latex(frame, caption, name, digits), encoding="utf-8")
     (directory / f"{name}.md").write_text(f"**{caption}**\n\n" + to_markdown(frame, digits), encoding="utf-8")
-    _record_caption(directory / "captions.md", name, caption)
+    record_caption(directory / "captions.md", name, caption)
 
 
-def _record_caption(path: Path, name: str, caption: str) -> None:
+def record_caption(path: Path, name: str, caption: str) -> None:
     entries: dict[str, str] = {}
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
