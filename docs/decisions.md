@@ -351,3 +351,22 @@ Numbers quoted as evidence come from the pipeline outputs named in the entry.
 - **Decision.** Ruff line length 120 (was 110), applied to the whole code base in one formatting change.
 - **Reason.** Figure and table captions name their source and split and are long; wrapping them mid-sentence
   hurt readability.
+
+## Phase 8: test evaluation (after `docs/analysis_plan.md` was committed)
+
+### D-42 Implementation of the pre-registered evaluation
+- **Decision.** Violation-level detection and entry-level metrics as in the plan (§3, §5). For recall@k the
+  framework reviews flagged checkpoint days first (each day counts as one review unit and credits the V18-V20
+  injections whose entries it lists), then entries by severity and probability. Per-type comparisons with
+  sampling (Holm over 30 types) use attribute sampling at the framework's operating point, the plan's main
+  comparison. Bootstrap p-values are (count of resampled differences <= 0 + 1) / (B + 1), so their resolution is
+  1 / 2,001.
+- **Not changed.** No model, feature, rule, calibration or threshold was changed after the plan was committed.
+
+### D-43 Error-analysis presentation
+- **Decision.** The 20 highest-ranked false positives are listed as distinct recorded entries with the number of
+  replicates that flag them; the "features furthest from the train median" explanation leaves out the fiscal
+  month.
+- **Reason.** The same recorded entry is a false positive in every replicate that flags it, so a pooled top-20
+  repeated a few entries; every test entry lies in fiscal months 10-12, outside the train months, so the fiscal
+  month is always "far" and says nothing about the entry. Listed as a deviation in `docs/analysis_plan.md` §11.

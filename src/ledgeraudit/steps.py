@@ -671,3 +671,10 @@ def train(ctx: Context) -> None:
             "folds": [f.__dict__ for f in folds],
         },
     )
+
+
+def evaluate(ctx: Context) -> None:
+    """Test-world evaluation, sampling baseline, H1 verdict, ablations, robustness and error analysis."""
+    from ledgeraudit.evaluate.main import run
+
+    run(ctx)

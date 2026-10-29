@@ -29,6 +29,7 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 | `inject` | train, validation and 10 test-replicate worlds with injected violations, Layers 1-2 on each, the injection log and the distinguishability test |
 | `features` | point-in-time entry features for every world |
 | `train` | Isolation Forest, ECOD, logistic regression and XGBoost on train; calibration and thresholds on validation |
+| `evaluate` | test-replicate metrics with CIs, the sampling baseline and H1 verdict, ablations, robustness, error analysis |
 
 Notebooks in `notebooks/` are thin wrappers around the same package functions.
 

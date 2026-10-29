@@ -165,4 +165,14 @@ exception).
 
 ## 11. Deviations
 
-None at the time of commit.
+None at the time of commit. Changes after the first test evaluation (2026-10-29), none of which changes a
+model, feature, rule, calibration, threshold or metric:
+
+1. The test evaluation was first run with reduced settings (50 bootstrap resamples, 100 sampling repetitions,
+   one robustness replicate) to find faults; it stopped with an error in the error analysis (a flag column
+   absent from one world), which was fixed. Reported results come from the full settings in
+   `config/default.yaml`.
+2. Error analysis (§8): false positives are listed as distinct recorded entries with the number of replicates
+   flagging them, and the fiscal month is left out of the deviation explanation (`docs/decisions.md` D-43).
+3. Per-type framework-vs-sampling comparisons use attribute sampling at the framework's operating point; the plan
+   did not name the design or effort level for this comparison (D-42).
