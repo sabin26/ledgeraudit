@@ -1,0 +1,110 @@
+# Resolved into outputs/runs/<timestamp>_<git-short-hash>/config.yaml on every run.
+# Relative paths are resolved against the project root.
+
+paths:
+  data_dir: ../dataset/data
+  manifest: ../dataset/MANIFEST.sha256
+  sources_dir: ../sources
+  cache_dir: .cache
+  outputs_dir: outputs
+
+# One global seed; every random component derives its own seed from it (ledgeraudit.config.derive_seed).
+seed: 20830401
+n_jobs: 4
+
+cleaning:
+  # DATASET.md, known artefacts item 1. The pipeline fails if the cleaned counts differ.
+  expected:
+    entries: 36231
+    lines: 166516
+    invoices: 30611
+    days: 331
+
+split:
+  # Fiscal year 2083/84 BS months (calendar.csv). Shrawan = 4 ... Asar = 3.
+  train_bs_months: [4, 5, 6, 7, 8, 9, 10]
+  validation_bs_months: [11, 12]
+  test_bs_months: [1, 2, 3]
+  expected_entries:
+    train: 23178
+    validation: 5968
+    test: 7085
+  # Expanding-window CV inside train (Bergmeir and Benitez 2012): first fold trains on the first
+  # `cv_min_train_months` months and validates on the next one.
+  cv_min_train_months: 3
+
+tax:
+  vat_rate_bp: 1300            # VAT Act 2052 s.7(1)
+  vat_tolerance_paisa: 1       # per line / per document rounding tolerance
+  vat_return_days: 25          # VAT Act s.18(1)
+  rent_tds_rate_bp: 1000       # ITA s.88(1) proviso (5), current wording
+  contract_tds_rate_bp: 150    # ITA s.89(1)
+  contract_tds_threshold_paisa: 5000000   # Rs 50,000
+  contract_aggregation_days: 10           # ITA s.89(2)
+  tds_deposit_days: 25         # ITA s.90(1)
+  abbreviated_invoice_limit_paisa: 1000000  # Rs 10,000 (secondary source only)
+
+layer1:
+  # Party legal form is not in the export; the rent rule assumes an entity landlord and logs it.
+  assume_landlord_is_entity: true
+
+layer2:
+  audit_regression_seconds: 60        # natural batch-sealing regressions reach 6.3 s
+  voucher_regression_seconds: 60      # natural voucher_seq vs entered_at inversions reach ~4 s
+  backdating_days: 3                  # entry date earlier than its entry day by more than this
+  simulated_close_days: 10            # hypothetical policy: a BS month closes N days after it ends
+  materiality:
+    overall_pct_of_revenue: 0.5       # NSA 320 benchmark, lower end of 0.5-1 % of revenue
+    performance_pct: 60               # of overall materiality (50-75 %)
+    clearly_trivial_pct: 5            # of overall materiality
+  analytics_interval: 0.95            # prediction interval for NSA 520 expectations
+  duplicate_window_days: 7
+  split_threshold_paisa: 5000000      # Rs 50,000 (s.89 contract threshold, also an approval threshold)
+  split_window_days: 10
+  split_band_pct: 15                  # "just below": within 15 % under the threshold
+  round_amount_paisa: 100000          # Rs 1,000 multiples count as round
+  benford_min_n: 300
+
+injection:
+  rate: 0.03
+  test_replicates: 10
+  min_instances_per_type_test: 30
+  robustness_rates: [0.01, 0.05]
+  robustness_replicates: 3
+  magnitude_scales: [0.5, 2.0]
+
+models:
+  isolation_forest:
+    n_estimators: 300
+    max_samples: 512
+    max_features: 1.0
+  xgboost:
+    tree_method: hist
+    grid:
+      max_depth: [3, 5]
+      learning_rate: [0.05, 0.1]
+      n_estimators: [200, 400]
+      min_child_weight: [1, 5]
+    subsample: 0.8
+    colsample_bytree: 0.8
+    reg_lambda: 1.0
+  logistic_regression:
+    C_grid: [0.01, 0.1, 1.0, 10.0]
+  bootstrap_retrains: 10
+  # Review capacity: the threshold may flag at most this share of entries on validation.
+  review_capacity_share: 0.10
+
+evaluation:
+  bootstrap_resamples: 2000
+  ci_level: 0.95
+  sampling:
+    confidence: 0.95
+    tolerable_rate: 0.05
+    repetitions: 1000
+  top_errors: 20
+
+explain:
+  top_k_local: 5
+  top_k_global: 10
+  fidelity_k: [1, 2, 3, 5, 8]
+  random_k_repeats: 20

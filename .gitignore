@@ -1,0 +1,15 @@
+# Derived caches and every pipeline output are reproducible from the read-only dataset.
+.cache/
+outputs/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.ipynb_checkpoints/
+.DS_Store
+# The dataset is never copied into the repository.
+*.csv.gz
+/data/
