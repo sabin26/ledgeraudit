@@ -542,5 +542,6 @@ threshold or metric; analyses added after the test evaluation are labelled explo
   worlds are built, the training-seed and leave-one-type-out refits run in the main process. Progress is logged per
   phase.
 - **Reason.** Every world depends only on the recorded ledger and its own derived seed, and every bootstrap on its
-  own seed, so the schedule cannot change a result. `make reproduce-check` and the comparison with the run before
-  the change confirm it (outputs identical apart from runtimes).
+  own seed, so the schedule cannot change a result. Checked: outputs identical, apart from runtimes and run ids, to
+  the run before the change and between two runs (`make reproduce-check`). `make all` took 13 minutes with
+  `n_jobs: 4`, against 40 before (inject 168 s against 603 s, evaluate 446 s against 1,584 s).
