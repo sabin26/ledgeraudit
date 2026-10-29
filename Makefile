@@ -3,7 +3,7 @@ UV ?= uv
 # A fixed hash seed keeps every set iteration order identical between runs.
 RUN = PYTHONHASHSEED=0 $(UV) run --frozen ledgeraudit
 
-.PHONY: setup baseline eda rules analytics inject features train evaluate all check test lint typecheck clean-outputs
+.PHONY: setup baseline eda rules analytics inject features train evaluate explain all check test lint typecheck clean-outputs
 
 setup:
 	$(UV) sync --frozen
@@ -31,6 +31,9 @@ train:
 
 evaluate:
 	$(RUN) evaluate
+
+explain:
+	$(RUN) explain
 
 all:
 	$(RUN) all

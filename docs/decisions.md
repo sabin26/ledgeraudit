@@ -370,3 +370,43 @@ Numbers quoted as evidence come from the pipeline outputs named in the entry.
 - **Reason.** The same recorded entry is a false positive in every replicate that flags it, so a pooled top-20
   repeated a few entries; every test entry lies in fiscal months 10-12, outside the train months, so the fiscal
   month is always "far" and says nothing about the entry. Listed as a deviation in `docs/analysis_plan.md` §11.
+
+## Phase 9: explanations, H2 rubric and false-positive analysis
+
+### D-44 SHAP computation
+- **Decision.** TreeSHAP contributions from XGBoost's native `pred_contribs` (log-odds), checked against
+  `shap.TreeExplainer` on 300 test entries (largest difference in `outputs/runs/<run>/metrics/explain.json`).
+  Global importance and the beeswarm pool the 10 test replicates; stability uses test replicate 1 (global
+  top-10 Kendall tau over the main model and 10 bootstrap retrains; local top-5 sign agreement on up to 200
+  Layer 3-flagged entries); fidelity uses up to 500 Layer 3-flagged entries with train medians as the
+  replacement values.
+- **Reason.** SHAP explains the uncalibrated booster; calibration is monotone, so rankings and signs are
+  unaffected, and the log-odds scale is additive.
+
+### D-45 Rubric operationalisation
+- **Decision.** The unit is a flagged entry (one output per entry per replicate). An output is traceable when its
+  entry resolves in the world, every attached finding names a rule that resolves in the registry (or the model
+  card for Layer 3), and every cited local source file exists with a page (NSA and NFRS citations name the
+  standard and section and have no local file). The opaque output shows the raw model score, the transparent one
+  the calibrated probability with its interval.
+- **Consequence.** Traceability, source coverage, explanation availability and uncertainty language are zero for
+  the opaque output by its definition; the informative comparisons are calibration error, stability, fidelity
+  and the share of transparent outputs resting on interpretive or secondary sources, which the opaque output
+  hides.
+
+### D-46 False-positive drivers
+- **Decision.** For each Layer 3 false positive on the uninjected clean world, the features counted are the five
+  largest *positive* SHAP contributions (what pushed the entry over tau). Fiscal month, days to the BS month end,
+  branch, document kind, burst-window indicators and the manual-entry marker are classed as simulator or
+  injection-design artefacts. The waterfall example of a false positive is the highest-probability false
+  positive flagged by Layer 3 alone (a rule-flagged false positive is explained by its rule).
+- **Reason.** Counting |SHAP| mixed in features that pushed *against* the flag. Listed as a deviation in
+  `docs/analysis_plan.md` §11.
+
+### D-47 Interpretive findings reach Layer 3 through the flag count
+- **Observation.** The integrated model's `flag_total` feature counts every Layer 1 / Layer 2 finding on an
+  entry, including the interpretive s.89 rule (L1-TDS-03). On the uninjected test split, most Layer 3 false
+  positives are supplier payments on which only L1-TDS-03 fired (`outputs/tables/clean_fp_cases.*`). An
+  interpretive reading therefore raises Layer 3 flags although the decision rule never lets it flag on its own.
+- **Decision.** Kept as pre-registered and reported; the model is not changed after seeing test results.
+  Restricting flag features to verified decision rules is listed as future work.

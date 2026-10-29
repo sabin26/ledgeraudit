@@ -678,3 +678,10 @@ def evaluate(ctx: Context) -> None:
     from ledgeraudit.evaluate.main import run
 
     run(ctx)
+
+
+def explain(ctx: Context) -> None:
+    """SHAP, stability, fidelity, transparent vs opaque outputs, the H2 rubric and false-positive analysis."""
+    from ledgeraudit.explain.main import run
+
+    run(ctx)

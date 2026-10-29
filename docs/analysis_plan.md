@@ -174,5 +174,7 @@ model, feature, rule, calibration, threshold or metric:
    `config/default.yaml`.
 2. Error analysis (§8): false positives are listed as distinct recorded entries with the number of replicates
    flagging them, and the fiscal month is left out of the deviation explanation (`docs/decisions.md` D-43).
-3. Per-type framework-vs-sampling comparisons use attribute sampling at the framework's operating point; the plan
+3. False-positive analysis (§9): features are counted among the five largest *positive* SHAP contributions, and
+   the false-positive waterfall shows a Layer 3-only false positive (D-46).
+4. Per-type framework-vs-sampling comparisons use attribute sampling at the framework's operating point; the plan
    did not name the design or effort level for this comparison (D-42).

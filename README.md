@@ -30,6 +30,7 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 | `features` | point-in-time entry features for every world |
 | `train` | Isolation Forest, ECOD, logistic regression and XGBoost on train; calibration and thresholds on validation |
 | `evaluate` | test-replicate metrics with CIs, the sampling baseline and H1 verdict, ablations, robustness, error analysis |
+| `explain` | SHAP, stability and fidelity, transparent vs opaque outputs and the H2 rubric, false-positive analysis |
 
 Notebooks in `notebooks/` are thin wrappers around the same package functions.
 
