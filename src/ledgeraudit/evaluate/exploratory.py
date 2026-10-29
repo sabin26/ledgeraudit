@@ -27,6 +27,7 @@ from ledgeraudit.evaluate.run import Settings, entry_fbeta, entry_precision, ent
 from ledgeraudit.features.build import FLAG_PREFIX
 from ledgeraudit.inject.catalogue import SUBTLE
 from ledgeraudit.models import train as train_mod
+from ledgeraudit.models.bundle import ModelBundle
 from ledgeraudit.models.data import align
 from ledgeraudit.registry import Rule
 
@@ -479,7 +480,7 @@ def evaluate_refit(
 def variant_table(
     worlds: list[EvalWorld],
     clean: EvalWorld,
-    trained: dict[str, Any],
+    bundle: ModelBundle,
     train: pd.DataFrame,
     valid: pd.DataFrame,
     registry: dict[str, Rule],
@@ -494,16 +495,16 @@ def variant_table(
     aligned to the train columns."""
     from ledgeraudit.config import derive_seed
 
-    main = trained["models"]["xgboost_integrated"]
+    main = bundle.framework
     l1, l2 = decision_rules(registry)
     reference = Refit(
         Variant("pre-registered framework (reference)", "the reported model, calibration and tau"),
         main,
-        float(trained["framework_threshold"].value),
+        bundle.tau,
         l1,
         l2,
     )
-    ledger_model = trained["models"]["xgboost"]
+    ledger_model = bundle.models["xgboost"]
     ledger = Refit(
         Variant("ledger-only XGBoost as Layer 3", "no Layer 1/2 flag features; tau re-chosen on validation"),
         ledger_model,
@@ -520,5 +521,5 @@ def variant_table(
         fits.append(
             refit(v, main, train, valid, registry, xgb_cfg, capacity, derive_seed(seed, "exploratory", v.name), n_jobs)
         )
-    columns = list(trained["train_columns"])
+    columns = list(bundle.train_columns)
     return pd.DataFrame([evaluate_refit(f, worlds, clean, columns, registry, settings) for f in fits])

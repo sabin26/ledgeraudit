@@ -14,7 +14,7 @@ from sklearn.metrics import brier_score_loss
 
 from ledgeraudit.evaluate import robustness as rb
 from ledgeraudit.evaluate.detectors import EvalWorld, score_world, violation_detected
-from ledgeraudit.evaluate.main import clean_burden, error_analysis
+from ledgeraudit.evaluate.errors import clean_burden, error_analysis
 from ledgeraudit.evaluate.run import (
     CALIBRATED,
     DETECTORS,
@@ -27,6 +27,7 @@ from ledgeraudit.evaluate.run import (
     per_type_sampling,
     sampling_comparison,
 )
+from ledgeraudit.models.bundle import ModelBundle
 from ledgeraudit.models.train import Threshold
 from ledgeraudit.registry import load_registry
 
@@ -230,10 +231,10 @@ class _ColumnModel:
         return self.score(x)
 
 
-def _trained(column: str = "p") -> dict[str, object]:
+def _trained(column: str = "p") -> ModelBundle:
     t = Threshold(0.5, 0.0, 0.0, 0.0, 0.0)
     models = {name: _ColumnModel(column, t) for name in ("isolation_forest", "xgboost_integrated")}
-    return {"models": models, "train_columns": [column], "framework_threshold": t}
+    return ModelBundle(models, t, {}, [column])
 
 
 def test_score_world_and_robustness_helpers_follow_the_decision_rule() -> None:

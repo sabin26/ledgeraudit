@@ -18,6 +18,7 @@ from ledgeraudit.evaluate.detectors import (
     recall_at_k,
     violation_detected,
 )
+from ledgeraudit.parallel import Pool
 
 DETECTORS = (
     "L1",
@@ -57,8 +58,19 @@ def average_precision(y: np.ndarray, score: np.ndarray) -> float:
     return float(precision[ys == 1].mean())
 
 
-def rows_stat(fn: Callable[[np.ndarray, np.ndarray], float]) -> Callable[[np.ndarray], float]:
-    return lambda rows: fn(rows[:, 0].astype(int), rows[:, 1])
+@dataclass(frozen=True)
+class RowsStat:
+    """A statistic of (label, flag or score) rows; a class rather than a closure so that worker processes can
+    receive it."""
+
+    fn: Callable[[np.ndarray, np.ndarray], float]
+
+    def __call__(self, rows: np.ndarray) -> float:
+        return self.fn(rows[:, 0].astype(int), rows[:, 1])
+
+
+def rows_stat(fn: Callable[[np.ndarray, np.ndarray], float]) -> RowsStat:
+    return RowsStat(fn)
 
 
 def entry_precision(y: np.ndarray, f: np.ndarray) -> float:
@@ -71,14 +83,19 @@ def entry_recall(y: np.ndarray, f: np.ndarray) -> float:
     return tp / (tp + fn) if tp + fn else float("nan")
 
 
-def entry_fbeta(beta: float) -> Callable[[np.ndarray, np.ndarray], float]:
-    def fn(y: np.ndarray, f: np.ndarray) -> float:
+@dataclass(frozen=True)
+class EntryFbeta:
+    beta: float
+
+    def __call__(self, y: np.ndarray, f: np.ndarray) -> float:
         p, r = entry_precision(y, f), entry_recall(y, f)
         if not p or not r or np.isnan(p) or np.isnan(r):
             return 0.0
-        return (1 + beta**2) * p * r / (beta**2 * p + r)
+        return (1 + self.beta**2) * p * r / (self.beta**2 * p + r)
 
-    return fn
+
+def entry_fbeta(beta: float) -> EntryFbeta:
+    return EntryFbeta(beta)
 
 
 def fp_per_1000(y: np.ndarray, f: np.ndarray) -> float:
@@ -92,16 +109,55 @@ class Settings:
     seed: int
     per_month: int
     reps: int
+    # Bootstraps run in this pool when given (each on its own seed, so the results are the same).
+    pool: Pool | None = None
+
+
+Job = tuple[list[np.ndarray], Callable[[np.ndarray], float]]
+
+
+def bootstraps(jobs: list[Job], settings: Settings) -> list[dict[str, float]]:
+    """`metrics.replicate_bootstrap` for every (groups, statistic) job, each with the settings' seed."""
+    if settings.pool is None:
+        return [metrics.replicate_bootstrap(g, stat, settings.resamples, settings.seed) for g, stat in jobs]
+    futures = [
+        settings.pool.submit(metrics.replicate_bootstrap, g, stat, settings.resamples, settings.seed)
+        for g, stat in jobs
+    ]
+    return [f.result() for f in futures]
+
+
+ENTRY_METRICS = (
+    ("entry_precision", entry_precision),
+    ("entry_recall", entry_recall),
+    ("entry_f1", entry_fbeta(1.0)),
+    ("entry_f2", entry_fbeta(2.0)),
+    ("fp_per_1000_negatives", fp_per_1000),
+)
 
 
 def detection_table(worlds: list[EvalWorld], settings: Settings) -> tuple[pd.DataFrame, dict[str, list[np.ndarray]]]:
     """Violation-level recall and entry-level metrics for every detector (mean over replicates, 95 % CI)."""
-    rows, detected = [], {}
+    detected = {
+        name: [violation_detected(w, w.flags[name], uses_layer2=name in LAYER2_DETECTORS) for w in worlds]
+        for name in DETECTORS
+    }
+    keys: list[tuple[str, str]] = []
+    jobs: list[Job] = []
     for name in DETECTORS:
-        hits = [violation_detected(w, w.flags[name], uses_layer2=name in LAYER2_DETECTORS) for w in worlds]
-        detected[name] = hits
-        rec = metrics.replicate_bootstrap([h.astype(float) for h in hits], np.mean, settings.resamples, settings.seed)
+        keys.append((name, "recall"))
+        jobs.append(([h.astype(float) for h in detected[name]], np.mean))
         pairs = [np.column_stack([w.y, w.flags[name].astype(float)]) for w in worlds]
+        for label, fn in ENTRY_METRICS:
+            keys.append((name, label))
+            jobs.append((pairs, rows_stat(fn)))
+        if name in SCORED:
+            keys.append((name, "pr_auc"))
+            jobs.append(([np.column_stack([w.y, w.scores[name]]) for w in worlds], rows_stat(average_precision)))
+    stats = dict(zip(keys, bootstraps(jobs, settings), strict=True))
+    rows = []
+    for name in DETECTORS:
+        rec = stats[(name, "recall")]
         row: dict[str, Any] = {
             "detector": name,
             "violation_recall": rec["mean"],
@@ -109,30 +165,14 @@ def detection_table(worlds: list[EvalWorld], settings: Settings) -> tuple[pd.Dat
             "recall_ci_high": rec["ci_high"],
             "recall_replicate_sd": rec["replicate_sd"],
         }
-        for label, fn in (
-            ("entry_precision", entry_precision),
-            ("entry_recall", entry_recall),
-            ("entry_f1", entry_fbeta(1.0)),
-            ("entry_f2", entry_fbeta(2.0)),
-            ("fp_per_1000_negatives", fp_per_1000),
-        ):
-            stat = metrics.replicate_bootstrap(pairs, rows_stat(fn), settings.resamples, settings.seed)
-            row[label], row[f"{label}_ci_low"], row[f"{label}_ci_high"] = (
-                stat["mean"],
-                stat["ci_low"],
-                stat["ci_high"],
-            )
+        for label, _ in ENTRY_METRICS:
+            stat = stats[(name, label)]
+            row[label], row[f"{label}_ci_low"], row[f"{label}_ci_high"] = stat["mean"], stat["ci_low"], stat["ci_high"]
         row["flagged_per_replicate"] = float(np.mean([w.flags[name].sum() for w in worlds]))
-        if name in SCORED or name in ("framework",):
-            score_key = name
-            scored = [np.column_stack([w.y, w.scores[score_key]]) for w in worlds]
-            ap = metrics.replicate_bootstrap(scored, rows_stat(average_precision), settings.resamples, settings.seed)
-            row["pr_auc"], row["pr_auc_ci_low"], row["pr_auc_ci_high"] = (
-                ap["mean"],
-                ap["ci_low"],
-                ap["ci_high"],
-            )
-            row["roc_auc"] = float(np.mean([metrics.ranking(w.y, w.scores[score_key])["roc_auc"] for w in worlds]))
+        if name in SCORED:
+            ap = stats[(name, "pr_auc")]
+            row["pr_auc"], row["pr_auc_ci_low"], row["pr_auc_ci_high"] = ap["mean"], ap["ci_low"], ap["ci_high"]
+            row["roc_auc"] = float(np.mean([metrics.ranking(w.y, w.scores[name])["roc_auc"] for w in worlds]))
         rows.append(row)
     return pd.DataFrame(rows), detected
 
@@ -149,6 +189,18 @@ def per_type(
             strict=False,
         )
     )
+    jobs: list[Job] = [
+        (
+            [
+                hits[(w.log["violation_type"] == vtype).to_numpy()].astype(float)
+                for w, hits in zip(worlds, detected[name], strict=True)
+            ],
+            np.mean,
+        )
+        for vtype in types
+        for name in names
+    ]
+    stats = iter(bootstraps(jobs, settings))
     for vtype in types:
         row: dict[str, Any] = {
             "violation_type": vtype,
@@ -156,11 +208,7 @@ def per_type(
             "instances": int(sum((w.log["violation_type"] == vtype).sum() for w in worlds)),
         }
         for name in names:
-            groups = [
-                hits[(w.log["violation_type"] == vtype).to_numpy()].astype(float)
-                for w, hits in zip(worlds, detected[name], strict=True)
-            ]
-            stat = metrics.replicate_bootstrap(groups, np.mean, settings.resamples, settings.seed)
+            stat = next(stats)
             row[name] = stat["mean"]
             if name == "framework":
                 row["framework_ci_low"], row["framework_ci_high"] = stat["ci_low"], stat["ci_high"]
@@ -171,8 +219,9 @@ def per_type(
 def by_group(worlds: list[EvalWorld], column: str, settings: Settings) -> pd.DataFrame:
     """Entry-level framework recall and precision by branch or document kind."""
     rows = []
-    for value in sorted(set(pd.concat([w.frame[column] for w in worlds]))):
-        pairs = [
+    values = sorted(set(pd.concat([w.frame[column] for w in worlds])))
+    groups = {
+        value: [
             np.column_stack(
                 [
                     w.y[(w.frame[column] == value).to_numpy()],
@@ -181,8 +230,13 @@ def by_group(worlds: list[EvalWorld], column: str, settings: Settings) -> pd.Dat
             )
             for w in worlds
         ]
-        rec = metrics.replicate_bootstrap(pairs, rows_stat(entry_recall), settings.resamples, settings.seed)
-        pre = metrics.replicate_bootstrap(pairs, rows_stat(entry_precision), settings.resamples, settings.seed)
+        for value in values
+    }
+    jobs: list[Job] = [(groups[v], rows_stat(fn)) for v in values for fn in (entry_recall, entry_precision)]
+    stats = iter(bootstraps(jobs, settings))
+    for value in values:
+        pairs = groups[value]
+        rec, pre = next(stats), next(stats)
         rows.append(
             {
                 column: value,

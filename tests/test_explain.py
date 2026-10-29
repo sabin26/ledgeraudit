@@ -123,13 +123,14 @@ def test_clean_false_positives_name_what_flagged_each_entry() -> None:
     world.scores["xgboost_integrated"] = p
     world.flags["framework"] = np.array([True, True, False, False, True, False])
 
-    class Framework:
-        def __init__(self) -> None:
-            self.model = model
+    from ledgeraudit.models.bundle import ModelBundle
+    from ledgeraudit.models.train import Trained
 
-    trained = {"models": {"xgboost_integrated": Framework()}, "train_columns": list(x.columns)}
     t = Threshold(0.5, 0, 0, 0, 0)
-    table, feats = _clean_false_positives(world, trained, list(x.columns), t.value, REG)
+    bundle = ModelBundle(
+        {"xgboost_integrated": Trained("xgboost_integrated", model, list(x.columns))}, t, {}, list(x.columns)
+    )
+    table, feats = _clean_false_positives(world, bundle, list(x.columns), t.value, REG)
     rows = table.set_index("entry_id")
     assert list(rows.index) == ["e0", "e1", "e4"]
     assert rows.loc["e0", "flagged_by"] == "L1-DE-01"

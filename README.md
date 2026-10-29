@@ -43,10 +43,29 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 
 Notebooks in `notebooks/` are thin wrappers around the same package functions.
 
-Outputs go to `outputs/` (git-ignored): `tables/` (CSV, LaTeX, Markdown), `figures/` (PNG 300 dpi and
-SVG), and one record per invocation in `outputs/runs/<timestamp>_<git-short-hash>/` with the resolved
-config, package versions, seeds, the dataset manifest hash, metrics JSON and figures. Derived caches go to
-`.cache/` (git-ignored).
+`inject` and the robustness analyses in `evaluate` build worlds in `n_jobs` worker processes
+(`config/default.yaml`), and `evaluate` runs its bootstrap CIs the same way. Every world and bootstrap has its
+own derived seed, so the results do not depend on `n_jobs`.
+
+Code layout (`src/ledgeraudit/`):
+- `steps/`: one module per stage.
+- `layer1/`, `layer2/`: rules and analytics.
+- `inject/`: the violation catalogue and the worlds.
+- `features/` and `models/`, the latter including the typed model bundle (`models/bundle.py`).
+- `evaluate/`: metrics, loading of scored worlds, exploratory analyses and robustness.
+- `explain/`: SHAP and the H2 outputs.
+- `report/`: tables, figures, Tableau extracts, the findings report and the results summary.
+- `paths.py`: where intermediate artefacts live under `outputs/work/`.
+
+Outputs go to `outputs/` (git-ignored):
+- `tables/`: CSV, LaTeX and Markdown.
+- `figures/`: PNG at 300 dpi and SVG.
+- `runs/<timestamp>_<git-short-hash>/`: one record per invocation, with the resolved config, package versions,
+  seeds, the dataset manifest hash, metrics JSON and figures.
+- `work/`: intermediate artefacts. These include `models/`, the trained model bundle with a record of its SHA-256
+  and package versions, checked before it is loaded, and every XGBoost booster as JSON.
+
+Derived caches go to `.cache/` (git-ignored).
 
 Several steps can run in one invocation (`uv run ledgeraudit evaluate explain tableau report`); they share
 one run record. The results summary refuses to combine runs of different commits, or several runs when any had

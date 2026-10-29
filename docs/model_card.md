@@ -18,7 +18,9 @@ them with their run IDs.
 - **Comparators.** Isolation Forest (Liu, Ting and Zhou 2008), ECOD (Li et al. 2023), L2-regularised logistic
   regression, XGBoost on ledger features only, IF + XGBoost, XGBoost without document-kind features.
 - **Version.** Trained by the `train` step; hyperparameters in `outputs/tables/hyperparameters.*`; the run
-  record in `outputs/runs/` holds the config, package versions and seeds.
+  record in `outputs/runs/` holds the config, package versions and seeds. The model bundle
+  (`outputs/work/models/`) records its SHA-256 and package versions and is refused on any mismatch; each XGBoost
+  booster is also saved in XGBoost's JSON format (D-61).
 
 ## Intended use
 

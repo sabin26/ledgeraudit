@@ -87,7 +87,7 @@ class Run:
     def seed(self, *keys: object) -> int:
         value = derive_seed(self.cfg.seed, *keys)
         self.seeds["/".join(str(k) for k in keys)] = value
-        self._write_seeds()
+        self.write_seeds()
         return value
 
     def rng(self, *keys: object) -> np.random.Generator:
@@ -104,7 +104,7 @@ class Run:
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    def _write_seeds(self) -> None:
+    def write_seeds(self) -> None:
         text = json.dumps({"global_seed": self.cfg.seed, "derived": self.seeds}, indent=2, sort_keys=True)
         (self.directory / "seeds.json").write_text(text + "\n", encoding="utf-8")
 
@@ -131,5 +131,5 @@ def start_run(cfg: Config, step: str) -> Run:
     (directory / "run.json").write_text(json.dumps(run_info, indent=2) + "\n", encoding="utf-8")
     (directory / "versions.json").write_text(json.dumps(package_versions(), indent=2) + "\n", encoding="utf-8")
     run = Run(cfg=cfg, step=step, directory=directory)
-    run._write_seeds()
+    run.write_seeds()
     return run

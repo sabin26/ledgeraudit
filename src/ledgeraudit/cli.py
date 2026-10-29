@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ledgeraudit.config import load_config
 from ledgeraudit.context import Context
+from ledgeraudit.parallel import LOG_FORMAT
 from ledgeraudit.runs import start_run
 
 log = logging.getLogger("ledgeraudit")
@@ -57,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default=None, help="path to a YAML config (default: config/default.yaml)")
     parser.add_argument("--outputs", default=None, help="write outputs to this directory instead of the config's")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
     overrides = {"paths": {"outputs_dir": str(Path(args.outputs).resolve())}} if args.outputs else None
     cfg = load_config(args.config, overrides)
     names = list(ORDER) if "all" in args.steps else list(args.steps)

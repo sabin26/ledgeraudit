@@ -58,3 +58,8 @@ class Context:
     def splits(self) -> pd.DataFrame:
         """entry_id -> train / validation / test for the clean population."""
         return split.entry_splits(self.clean["journal_entries"], self.cfg)
+
+    @cached_property
+    def train_entries(self) -> set[str]:
+        """The clean entries of the train months: the source of every reference statistic."""
+        return set(self.splits.loc[self.splits["split"] == "train", "entry_id"])

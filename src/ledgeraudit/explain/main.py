@@ -4,7 +4,6 @@ and the false-positive analysis on the uninjected clean world."""
 from __future__ import annotations
 
 import logging
-import pickle
 from typing import Any
 
 import numpy as np
@@ -13,13 +12,16 @@ import pandas as pd
 from ledgeraudit.config import PROJECT_ROOT
 from ledgeraudit.context import Context
 from ledgeraudit.evaluate.detectors import EvalWorld, decision_rules
+from ledgeraudit.evaluate.loading import load_clean_world, load_test_worlds
 from ledgeraudit.explain import exploratory as hx
 from ledgeraudit.explain import shap_analysis as sa
 from ledgeraudit.explain.outputs import NO_PARTICIPANTS, entry_criteria, l3_findings, opaque, rubric, transparent
 from ledgeraudit.inject import worlds as worlds_mod
 from ledgeraudit.inject.catalogue import SUBTLE
+from ledgeraudit.models.bundle import ModelBundle, load_bundle
 from ledgeraudit.models.data import align, load_features
 from ledgeraudit.models.train import probability_interval
+from ledgeraudit.paths import features_dir, models_dir, worlds_dir
 from ledgeraudit.registry import Rule, load_registry
 from ledgeraudit.report import explain_figures as figs
 from ledgeraudit.report.tables import write_table
@@ -36,18 +38,14 @@ SIMULATOR_ARTEFACT_FEATURES = (
 
 
 def run(ctx: Context) -> None:
-    from ledgeraudit.evaluate.main import _clean_world, _test_worlds
-    from ledgeraudit.steps import features_dir, models_dir, worlds_dir
-
     registry = load_registry()
-    with open(models_dir(ctx) / "trained.pkl", "rb") as handle:
-        trained = pickle.load(handle)
-    framework = trained["models"]["xgboost_integrated"]
+    bundle = load_bundle(models_dir(ctx))
+    framework = bundle.framework
     columns = list(framework.columns)
-    tau = float(trained["framework_threshold"].value)
+    tau = bundle.tau
     cfg = ctx.cfg["explain"]
-    worlds, _ = _test_worlds(ctx, registry, trained)
-    x_all = pd.concat([align(w.frame, trained["train_columns"])[columns] for w in worlds])
+    worlds, _ = load_test_worlds(ctx, registry, bundle)
+    x_all = pd.concat([align(w.frame, bundle.train_columns)[columns] for w in worlds])
     y_all = np.concatenate([w.y for w in worlds])
     types_all = pd.concat([w.frame["violation_types"] for w in worlds]).to_numpy()
     sample = x_all.sample(n=min(300, len(x_all)), random_state=ctx.run.seed("explain", "check"))
@@ -72,7 +70,7 @@ def run(ctx: Context) -> None:
         figs.waterfall(values[row], float(base[row]), x_all.iloc[row], columns, label, ctx)
     # Stability across the 10 bootstrap retrains, on one replicate.
     first = worlds[0]
-    x_first = align(first.frame, trained["train_columns"])[columns]
+    x_first = align(first.frame, bundle.train_columns)[columns]
     flagged_first = np.flatnonzero(first.scores["xgboost_integrated"] >= tau)[:200]
     stab, taus = sa.stability(
         framework.model,
@@ -93,7 +91,7 @@ def run(ctx: Context) -> None:
     figs.stability_heatmap(taus, ctx)
     # Fidelity: replace the top-k SHAP features with train medians vs k random features.
     train_frame = load_features(features_dir(ctx), "train")
-    train_frame = align(train_frame[train_frame["split"] == "train"], trained["train_columns"])
+    train_frame = align(train_frame[train_frame["split"] == "train"], bundle.train_columns)
     medians = train_frame[columns].median()
     flagged_all = np.flatnonzero(p_all >= tau)
     rows = flagged_all[: min(500, len(flagged_all))] if len(flagged_all) else np.arange(min(500, len(x_all)))
@@ -118,9 +116,9 @@ def run(ctx: Context) -> None:
     t_parts, o_parts, flagged_set, known, ys, cal, raw = [], [], set(), set(), [], [], []
     shap_by_world, findings_by_world, rule_flagged = [], [], set()
     for w in worlds:
-        x_w = align(w.frame, trained["train_columns"])[columns]
+        x_w = align(w.frame, bundle.train_columns)[columns]
         p = w.scores["xgboost_integrated"]
-        low, high = probability_interval(framework, align(w.frame, trained["train_columns"]))
+        low, high = probability_interval(framework, align(w.frame, bundle.train_columns))
         v, _ = sa.contributions(framework.model, x_w)
         findings = worlds_mod.load_frame(worlds_dir(ctx) / w.name, "findings")
         model_f = l3_findings(w.frame, p >= tau, p, low, high, v, columns, tau, _amounts(w))
@@ -187,8 +185,8 @@ def run(ctx: Context) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     t_out.to_parquet(out_dir / "test_replicates_transparent.parquet", index=False)
     o_out.to_parquet(out_dir / "test_replicates_opaque.parquet", index=False)
-    clean = _clean_world(ctx, registry, trained)
-    x_clean = align(clean.frame, trained["train_columns"])
+    clean = load_clean_world(ctx, registry, bundle)
+    x_clean = align(clean.frame, bundle.train_columns)
     p_clean = clean.scores["xgboost_integrated"]
     low_c, high_c = probability_interval(framework, x_clean)
     v_clean, _ = sa.contributions(framework.model, x_clean[columns])
@@ -196,7 +194,7 @@ def run(ctx: Context) -> None:
     clean_l3.assign(split="test", in_clean_population=True).to_parquet(
         out_dir / "clean_test_layer3.parquet", index=False
     )
-    fp_table, fp_shap = _clean_false_positives(clean, trained, columns, tau, registry)
+    fp_table, fp_shap = _clean_false_positives(clean, bundle, columns, tau, registry)
     write_table(
         fp_table,
         ctx.tables_dir,
@@ -257,11 +255,10 @@ def _examples(y: np.ndarray, p: np.ndarray, types: np.ndarray, tau: float, by_ru
 
 
 def _clean_false_positives(
-    world: EvalWorld, trained: dict[str, Any], columns: list[str], tau: float, registry: dict[str, Rule]
+    world: EvalWorld, bundle: ModelBundle, columns: list[str], tau: float, registry: dict[str, Rule]
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    framework = trained["models"]["xgboost_integrated"]
-    x = align(world.frame, trained["train_columns"])[columns]
-    values, _ = sa.contributions(framework.model, x)
+    x = align(world.frame, bundle.train_columns)[columns]
+    values, _ = sa.contributions(bundle.framework.model, x)
     p = world.scores["xgboost_integrated"]
     l1, l2 = decision_rules(registry)
     rows: list[dict[str, Any]] = []

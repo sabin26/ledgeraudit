@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from ledgeraudit.features.build import FLAG_PREFIX
+from ledgeraudit.models.bundle import ModelBundle
 from ledgeraudit.models.data import align
 from ledgeraudit.registry import Rule
 
@@ -77,12 +77,14 @@ def entry_severity(frame: pd.DataFrame, registry: dict[str, Rule]) -> np.ndarray
     return out
 
 
-def score_world(world: EvalWorld, trained: dict[str, Any], registry: dict[str, Rule]) -> None:
+def score_world(world: EvalWorld, bundle: ModelBundle, registry: dict[str, Rule]) -> None:
     """Fill flags and scores for every detector."""
-    models, columns = trained["models"], trained["train_columns"]
+    models, columns = bundle.models, bundle.train_columns
     frame = align(world.frame, columns)
     frame = frame.assign(if_score=models["isolation_forest"].score(frame))
     for name, model in models.items():
+        if model.threshold is None:
+            raise ValueError(f"model {name} has no validation threshold; run `make train`")
         p = model.probability(frame)
         world.scores[name] = p
         world.flags[name] = p >= model.threshold.value
@@ -91,7 +93,7 @@ def score_world(world: EvalWorld, trained: dict[str, Any], registry: dict[str, R
     world.flags["L1"] = any_flag(frame, l1)
     world.flags["L2"] = any_flag(frame, l2)
     world.flags["L1+L2"] = world.flags["L1"] | world.flags["L2"]
-    tau = trained["framework_threshold"].value
+    tau = bundle.tau
     p_int = world.scores["xgboost_integrated"]
     world.flags["L3 (framework model at tau)"] = p_int >= tau
     world.flags["framework"] = world.flags["L1+L2"] | (p_int >= tau)

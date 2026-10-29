@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ledgeraudit.config import derive_seed
+from ledgeraudit.config import Config, derive_seed
 from ledgeraudit.inject.base import Plan, Record, TrainModel
 from ledgeraudit.inject.carriers import build_pools
 from ledgeraudit.inject.catalogue import CATALOGUE, CODES, ViolationType
@@ -33,6 +33,19 @@ class WorldSpec:
     scale: float
     seed: int
     only: tuple[str, ...] | None = None
+
+
+def world_specs(cfg: Config) -> list[WorldSpec]:
+    """The worlds of the main analysis: clean, train, validation and the test replicates, each with its own seed."""
+    rate = float(cfg["injection"]["rate"])
+    specs = [
+        WorldSpec("clean", "none", 0, 0.0, 1.0, derive_seed(cfg.seed, "world", "clean")),
+        WorldSpec("train", "train", 0, rate, 1.0, derive_seed(cfg.seed, "world", "train")),
+        WorldSpec("validation", "validation", 0, rate, 1.0, derive_seed(cfg.seed, "world", "validation")),
+    ]
+    for r in range(1, int(cfg["injection"]["test_replicates"]) + 1):
+        specs.append(WorldSpec(f"test-r{r:02d}", "test", r, rate, 1.0, derive_seed(cfg.seed, "world", "test", r)))
+    return specs
 
 
 def type_counts(n_entries: int, rate: float, only: tuple[str, ...] | None = None) -> dict[str, int]:

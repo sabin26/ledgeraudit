@@ -515,3 +515,32 @@ threshold or metric; analyses added after the test evaluation are labelled explo
 - **Decision.** Implemented as pre-registered (§3): every entry in a flagged L2-AT-02 segment counts as flagged,
   for L2, Layers 1 + 2 and the framework, with the same bootstrap.
 
+
+### D-61 Model bundle
+- **Decision.** The `train` step saves a typed `ModelBundle` (models, framework threshold, column sets, train
+  columns) instead of a `dict[str, Any]`, with `bundle.json` beside it: format, SHA-256 of the pickle, the versions
+  of the packages whose objects it holds, and the run that wrote it. Every XGBoost booster (each model and each
+  bootstrap retrain) is also saved in XGBoost's JSON format under `outputs/work/models/xgboost/`. `load_bundle`
+  refuses a file whose SHA-256 or package versions differ from the record and asks for `make train`.
+- **Alternatives.** `skops` for safe loading of scikit-learn objects (a new dependency, and pyod's ECOD and the
+  XGBoost wrapper are not on its trusted list); re-implementing the calibrators from their fitted parameters
+  (risks changing probabilities in the last bits). Isolation Forest, ECOD, the logistic pipeline and the
+  calibrators therefore stay pickled; the record guards against a changed or foreign file and a changed
+  environment, not against someone who rewrites both the file and its record.
+
+### D-62 Module layout
+- **Decision.** `steps.py` became the package `ledgeraudit/steps/` with one module per stage; artefact paths live
+  in `ledgeraudit/paths.py`; `evaluate/loading.py` is the public way to load scored evaluation worlds (used by
+  `evaluate`, `explain`, `tableau` and the robustness analyses); clean-world burden and error analysis moved to
+  `evaluate/errors.py` and the robustness orchestration to `evaluate/robustness.py`. No module imports a private
+  name of another, and `evaluate` no longer imports `steps`. `evaluate` stores each world's scores and flags in
+  `outputs/work/scored/` with the bundle's SHA-256; `explain` and `tableau` reuse them only for the same bundle.
+
+### D-63 Parallel world building and bootstraps
+- **Decision.** The `inject` step and the robustness analyses build worlds in `n_jobs` spawned worker processes
+  (`ledgeraudit/parallel.py`), and the main evaluation runs its bootstrap CIs in the same way. While robustness
+  worlds are built, the training-seed and leave-one-type-out refits run in the main process. Progress is logged per
+  phase.
+- **Reason.** Every world depends only on the recorded ledger and its own derived seed, and every bootstrap on its
+  own seed, so the schedule cannot change a result. `make reproduce-check` and the comparison with the run before
+  the change confirm it (outputs identical apart from runtimes).
