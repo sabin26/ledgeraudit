@@ -13,8 +13,9 @@ import pandas as pd
 from ledgeraudit.config import PROJECT_ROOT
 from ledgeraudit.context import Context
 from ledgeraudit.evaluate.detectors import EvalWorld, decision_rules
+from ledgeraudit.explain import exploratory as hx
 from ledgeraudit.explain import shap_analysis as sa
-from ledgeraudit.explain.outputs import NO_PARTICIPANTS, l3_findings, opaque, rubric, transparent
+from ledgeraudit.explain.outputs import NO_PARTICIPANTS, entry_criteria, l3_findings, opaque, rubric, transparent
 from ledgeraudit.inject import worlds as worlds_mod
 from ledgeraudit.inject.catalogue import SUBTLE
 from ledgeraudit.models.data import align, load_features
@@ -115,6 +116,7 @@ def run(ctx: Context) -> None:
     figs.fidelity_curve(fid, ctx)
     # Transparent vs opaque outputs from identical predictions.
     t_parts, o_parts, flagged_set, known, ys, cal, raw = [], [], set(), set(), [], [], []
+    shap_by_world, findings_by_world, rule_flagged = [], [], set()
     for w in worlds:
         x_w = align(w.frame, trained["train_columns"])[columns]
         p = w.scores["xgboost_integrated"]
@@ -130,12 +132,16 @@ def run(ctx: Context) -> None:
         )
         flagged_set |= {f"{w.name}:{e}" for e in flagged}
         known |= {f"{w.name}:{e}" for e in w.frame.index}
+        rule_flagged |= {f"{w.name}:{e}" for e in w.frame.index[w.flags["L1+L2"]]}
+        shap_by_world.append(v)
+        findings_by_world.append(findings)
         ys.append(w.y)
         cal.append(p)
         raw.append(raw_score)
     t_out = pd.concat(t_parts, ignore_index=True)
     o_out = pd.concat(o_parts, ignore_index=True)
     t_keyed = t_out.assign(entry_id=t_out["world"] + ":" + t_out["entry_id"])
+    criteria = entry_criteria(t_keyed, flagged_set, registry, ctx.cfg.sources_dir, PROJECT_ROOT, known)
     scores = rubric(
         t_keyed,
         o_out,
@@ -149,6 +155,7 @@ def run(ctx: Context) -> None:
         np.concatenate(raw),
         stab,
         fid,
+        criteria,
     )
     write_table(
         scores,
@@ -157,6 +164,25 @@ def run(ctx: Context) -> None:
         f"H2 rubric: transparent vs opaque outputs built from identical predictions on the 10 test replicates. "
         f"{NO_PARTICIPANTS}",
     )
+    exploratory = {
+        "mechanism_recovery": hx.mechanism_recovery(worlds, shap_by_world, columns, tau, list(importance.index)),
+        "rule_attribution": hx.rule_attribution(worlds, findings_by_world),
+        "rubric_conditions": hx.condition_rubric(criteria.assign(rule_flagged=criteria["entry"].isin(rule_flagged))),
+    }
+    captions = {
+        "mechanism_recovery": "for each subtle type, the share of violations caught by Layer 3 whose most probable "
+        "entry has a mechanism feature of its injector (fixed from the injector code) as its largest |SHAP| "
+        "contribution, among its top 3, and among its top 3 positive ones; against k random features and the global "
+        "top 3 (test replicates)",
+        "rule_attribution": "for each rule-targeted type, the share of violations caught by the framework whose "
+        "transparent output cites the rule the injection violates, or any rule the type may trigger (test "
+        "replicates)",
+        "rubric_conditions": "H2 criteria for intermediate output conditions built from the same flagged entries, "
+        "isolating what rule sources and SHAP contributions add; a flag is explained by its rule finding when a rule "
+        f"flagged the entry and only by SHAP when Layer 3 alone did. {NO_PARTICIPANTS}",
+    }
+    for name, table in exploratory.items():
+        write_table(table, ctx.tables_dir, name, hx.LABEL + captions[name], digits=4)
     out_dir = ctx.outputs / "findings"
     out_dir.mkdir(parents=True, exist_ok=True)
     t_out.to_parquet(out_dir / "test_replicates_transparent.parquet", index=False)
@@ -203,6 +229,7 @@ def run(ctx: Context) -> None:
             "rubric": scores.to_dict("records"),
             "examples": {k: int(v) for k, v in examples.items()},
             "top_features": top[["feature", "mean_abs_shap"]].to_dict("records"),
+            "exploratory": {name: table.to_dict("records") for name, table in exploratory.items()},
         },
     )
 

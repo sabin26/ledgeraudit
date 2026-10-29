@@ -64,8 +64,15 @@ kind; 95 % CIs from a replicate-stratified bootstrap (`docs/analysis_plan.md` §
   6), so its performance says nothing about real Nepalese SMEs without re-validation on real ledgers.
 - Recall is recall on *this* catalogue of researcher-designed violations; unseen violation types are tested only
   by leave-one-type-out (`outputs/tables/leave_one_type_out.*`).
-- The Layer 1 / Layer 2 flag features make the model partly a re-ranking of rule findings; the ledger-only
-  model is reported alongside.
+- The Layer 1 / Layer 2 flag features make the model partly a re-ranking of rule findings: its stand-alone recall
+  (0.905) re-counts violations the rules already catch. Its own contribution is its recall on the violations the
+  rules miss, 0.740 (`outputs/tables/layer3_increment.*`). With the ledger-only model as Layer 3, framework recall
+  is 0.922 (`model_variants.*`, exploratory).
+- `flag_total` counts every finding, including the interpretive s.89 rule (D-47). An exploratory variant with flag
+  features from the decision rules only keeps recall (0.938) and cuts clean-world false positives from 47 to 37.
+  It is the configuration to prefer in future use; the reported model stays as pre-registered.
+- Isotonic calibration gives coarse probabilities (128 distinct values on the test replicates). Ties change
+  recall@k by at most 0.002, and Platt calibration gives the same recall, precision and false positives (`ranking_ties.*`, `model_variants.*`).
 - Injection selection (some document kinds receive more violations than their natural share) is a design bias;
   the ablation without document-kind features measures its effect.
 - The model is not retrained over time; drift in a real ledger would require monitoring and recalibration.

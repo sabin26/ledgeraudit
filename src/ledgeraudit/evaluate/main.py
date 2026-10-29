@@ -14,6 +14,7 @@ import pandas as pd
 from ledgeraudit.baseline_sampling import sampling
 from ledgeraudit.config import derive_seed
 from ledgeraudit.context import Context
+from ledgeraudit.evaluate import exploratory as ex
 from ledgeraudit.evaluate import robustness as rb
 from ledgeraudit.evaluate.detectors import (
     EvalWorld,
@@ -33,7 +34,7 @@ from ledgeraudit.evaluate.run import (
     sampling_comparison,
 )
 from ledgeraudit.inject import worlds as worlds_mod
-from ledgeraudit.models.data import load_features
+from ledgeraudit.models.data import align, load_features
 from ledgeraudit.registry import Rule, load_registry
 from ledgeraudit.report import evaluation_figures as figs
 from ledgeraudit.report.tables import write_table
@@ -220,6 +221,7 @@ def run(ctx: Context) -> None:
         int(ev["sampling"]["repetitions"]),
     )
     worlds, amounts = _test_worlds(ctx, registry, trained)
+    log.info("evaluate: %d test replicates scored; detection metrics", len(worlds))
     detection, detected = detection_table(worlds, settings)
     write_table(
         detection,
@@ -256,6 +258,7 @@ def run(ctx: Context) -> None:
             f"Test replicates: framework entry-level recall and precision by {column.replace('_', ' ')}",
             digits=3,
         )
+    log.info("evaluate: sampling baseline (%d repetitions per design and replicate)", settings.reps)
     comparison, _comparison_json, detail = sampling_comparison(worlds, amounts, settings, detected["framework"])
     write_table(
         comparison,
@@ -322,6 +325,11 @@ def run(ctx: Context) -> None:
     figs.sampling_figure(detail, comparison, ctx)
     figs.recall_at_k_curve(worlds, amounts, settings, ctx)
     figs.ablation_figure(detection, types, ctx)
+    log.info("evaluate: pre-registered analyses written; exploratory analyses next")
+    ctx.run.write_metrics(
+        "exploratory", _exploratory(ctx, registry, trained, worlds, amounts, detection, detected, clean, settings)
+    )
+    log.info("evaluate: robustness")
     robust = robustness(ctx, registry, trained)
     ctx.run.write_metrics(
         "evaluate",
@@ -339,6 +347,112 @@ def run(ctx: Context) -> None:
         },
     )
     (ctx.outputs / "h1_verdict.json").write_text(json.dumps(verdict, indent=2, default=float) + "\n", encoding="utf-8")
+
+
+def _exploratory(
+    ctx: Context,
+    registry: dict[str, Rule],
+    trained: dict[str, Any],
+    worlds: list[EvalWorld],
+    amounts: list[pd.DataFrame],
+    detection: pd.DataFrame,
+    detected: dict[str, list[np.ndarray]],
+    clean: EvalWorld,
+    settings: Settings,
+) -> dict[str, Any]:
+    """Analyses added after the test evaluation (docs/analysis_plan.md §11-§12); none changes a reported number."""
+    from ledgeraudit.steps import features_dir
+
+    label = ex.LABEL
+    out = ctx.tables_dir
+    tables: dict[str, pd.DataFrame] = {}
+    tables["layer3_increment"] = ex.layer3_increment(worlds, detected, settings)
+    write_table(
+        tables["layer3_increment"],
+        out,
+        "layer3_increment",
+        label + f"what Layer 3 adds to Layers 1 + 2, from the pre-registered detections on the {len(worlds)} test "
+        "replicates "
+        "(mean over replicates, 95 % replicate-stratified bootstrap CI)",
+        digits=4,
+    )
+    tables["checkpoint_day_sensitivity"] = ex.checkpoint_day_sensitivity(worlds, settings)
+    write_table(
+        tables["checkpoint_day_sensitivity"],
+        out,
+        "checkpoint_day_sensitivity",
+        "Pre-registered sensitivity (docs/analysis_plan.md §3), run after the first evaluation: entry-level metrics "
+        "when each flagged checkpoint day counts as flagging every entry in it, against the main analysis",
+        digits=4,
+    )
+    log.info("evaluate: journal-entry testing baseline")
+    tables["je_testing_comparison"] = ex.je_testing_comparison(worlds, amounts, detected["framework"], settings)
+    write_table(
+        tables["je_testing_comparison"],
+        out,
+        "je_testing_comparison",
+        label + "framework vs risk-based journal-entry testing (NSA 240) at equal review effort: entries flagged by "
+        f"L2-JE-01 first, then by its risk score, ties in random order ({settings.reps:,} repetitions per replicate)",
+        digits=4,
+    )
+    tables["cluster_bootstrap_ci"] = ex.cluster_bootstrap(
+        worlds,
+        detected,
+        ("L1+L2", "L3 (framework model at tau)", "framework"),
+        detection,
+        settings.resamples,
+        ctx.run.seed("exploratory", "cluster"),
+    )
+    write_table(
+        tables["cluster_bootstrap_ci"],
+        out,
+        "cluster_bootstrap_ci",
+        label + "violation recall with a two-way cluster bootstrap over the test replicates and the business days of "
+        "their shared base ledger, against the pre-registered replicate-stratified CI",
+        digits=4,
+    )
+    framework = trained["models"]["xgboost_integrated"]
+    raw = [framework.score(align(w.frame, trained["train_columns"])) for w in worlds]
+    tau = float(trained["framework_threshold"].value)
+    tables["ranking_ties"] = ex.tie_sensitivity(worlds, raw, amounts, tau, settings)
+    write_table(
+        tables["ranking_ties"],
+        out,
+        "ranking_ties",
+        label + "resolution of the calibrated (isotonic) probabilities on the test replicates, and recall@k at "
+        "sampling's effort when ties in the review order are broken by entry order, the uncalibrated score or at "
+        "random",
+        digits=4,
+    )
+    log.info("evaluate: variants of the framework model")
+    columns = list(trained["train_columns"])
+    frames = {}
+    for split_name in ("train", "validation"):
+        frame = load_features(features_dir(ctx), split_name)
+        frames[split_name] = align(frame[frame["split"] == split_name], columns)
+    models_cfg = ctx.cfg["models"]
+    tables["model_variants"] = ex.variant_table(
+        worlds,
+        clean,
+        trained,
+        frames["train"],
+        frames["validation"],
+        registry,
+        models_cfg["xgboost"],
+        float(models_cfg["review_capacity_share"]),
+        ctx.cfg.seed,
+        ctx.cfg.n_jobs,
+        settings,
+    )
+    write_table(
+        tables["model_variants"],
+        out,
+        "model_variants",
+        label + "the framework with variants of its Layer 3 model (main hyperparameters; calibration and tau fitted "
+        f"on validation), on the {len(worlds)} test replicates and the uninjected clean world",
+        digits=4,
+    )
+    return {name: table.to_dict("records") for name, table in tables.items()}
 
 
 def _has_type(vtype: str) -> Callable[[pd.DataFrame], pd.Series]:

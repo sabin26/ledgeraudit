@@ -57,23 +57,23 @@ def average_precision(y: np.ndarray, score: np.ndarray) -> float:
     return float(precision[ys == 1].mean())
 
 
-def _rows_stat(fn: Callable[[np.ndarray, np.ndarray], float]) -> Callable[[np.ndarray], float]:
+def rows_stat(fn: Callable[[np.ndarray, np.ndarray], float]) -> Callable[[np.ndarray], float]:
     return lambda rows: fn(rows[:, 0].astype(int), rows[:, 1])
 
 
-def _precision(y: np.ndarray, f: np.ndarray) -> float:
+def entry_precision(y: np.ndarray, f: np.ndarray) -> float:
     tp, fp = float(((y == 1) & (f > 0)).sum()), float(((y == 0) & (f > 0)).sum())
     return tp / (tp + fp) if tp + fp else float("nan")
 
 
-def _recall(y: np.ndarray, f: np.ndarray) -> float:
+def entry_recall(y: np.ndarray, f: np.ndarray) -> float:
     tp, fn = float(((y == 1) & (f > 0)).sum()), float(((y == 1) & (f == 0)).sum())
     return tp / (tp + fn) if tp + fn else float("nan")
 
 
-def _fbeta(beta: float) -> Callable[[np.ndarray, np.ndarray], float]:
+def entry_fbeta(beta: float) -> Callable[[np.ndarray, np.ndarray], float]:
     def fn(y: np.ndarray, f: np.ndarray) -> float:
-        p, r = _precision(y, f), _recall(y, f)
+        p, r = entry_precision(y, f), entry_recall(y, f)
         if not p or not r or np.isnan(p) or np.isnan(r):
             return 0.0
         return (1 + beta**2) * p * r / (beta**2 * p + r)
@@ -81,7 +81,7 @@ def _fbeta(beta: float) -> Callable[[np.ndarray, np.ndarray], float]:
     return fn
 
 
-def _fp_per_1000(y: np.ndarray, f: np.ndarray) -> float:
+def fp_per_1000(y: np.ndarray, f: np.ndarray) -> float:
     neg = y == 0
     return 1000 * float((f[neg] > 0).mean()) if neg.any() else float("nan")
 
@@ -110,13 +110,13 @@ def detection_table(worlds: list[EvalWorld], settings: Settings) -> tuple[pd.Dat
             "recall_replicate_sd": rec["replicate_sd"],
         }
         for label, fn in (
-            ("entry_precision", _precision),
-            ("entry_recall", _recall),
-            ("entry_f1", _fbeta(1.0)),
-            ("entry_f2", _fbeta(2.0)),
-            ("fp_per_1000_negatives", _fp_per_1000),
+            ("entry_precision", entry_precision),
+            ("entry_recall", entry_recall),
+            ("entry_f1", entry_fbeta(1.0)),
+            ("entry_f2", entry_fbeta(2.0)),
+            ("fp_per_1000_negatives", fp_per_1000),
         ):
-            stat = metrics.replicate_bootstrap(pairs, _rows_stat(fn), settings.resamples, settings.seed)
+            stat = metrics.replicate_bootstrap(pairs, rows_stat(fn), settings.resamples, settings.seed)
             row[label], row[f"{label}_ci_low"], row[f"{label}_ci_high"] = (
                 stat["mean"],
                 stat["ci_low"],
@@ -126,7 +126,7 @@ def detection_table(worlds: list[EvalWorld], settings: Settings) -> tuple[pd.Dat
         if name in SCORED or name in ("framework",):
             score_key = name
             scored = [np.column_stack([w.y, w.scores[score_key]]) for w in worlds]
-            ap = metrics.replicate_bootstrap(scored, _rows_stat(average_precision), settings.resamples, settings.seed)
+            ap = metrics.replicate_bootstrap(scored, rows_stat(average_precision), settings.resamples, settings.seed)
             row["pr_auc"], row["pr_auc_ci_low"], row["pr_auc_ci_high"] = (
                 ap["mean"],
                 ap["ci_low"],
@@ -181,8 +181,8 @@ def by_group(worlds: list[EvalWorld], column: str, settings: Settings) -> pd.Dat
             )
             for w in worlds
         ]
-        rec = metrics.replicate_bootstrap(pairs, _rows_stat(_recall), settings.resamples, settings.seed)
-        pre = metrics.replicate_bootstrap(pairs, _rows_stat(_precision), settings.resamples, settings.seed)
+        rec = metrics.replicate_bootstrap(pairs, rows_stat(entry_recall), settings.resamples, settings.seed)
+        pre = metrics.replicate_bootstrap(pairs, rows_stat(entry_precision), settings.resamples, settings.seed)
         rows.append(
             {
                 column: value,

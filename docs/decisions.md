@@ -463,3 +463,55 @@ threshold or metric; analyses added after the test evaluation are labelled explo
   `PYTHONHASHSEED=0` stays in the Makefile as a safeguard: metrics on the test ledger were identical under two
   different hash seeds.
 
+### D-55 Exploratory analyses after the test evaluation
+- **Decision.** The review's methodological points are answered by analyses added beside the pre-registered ones
+  (`docs/analysis_plan.md` §12), never by changing the reported model, features, rules, calibration or thresholds.
+  Every such table says "Exploratory (post hoc, not pre-registered)" in its caption, and the results summary
+  keeps them in a section of their own.
+- **Reason.** Changing the pre-registered model after seeing test results (for example restricting `flag_total` to
+  decision rules, D-47) would be tuning on test. A variant shows the effect of the change without becoming the
+  result.
+
+### D-56 Journal-entry testing baseline
+- **Decision.** Entries flagged by L2-JE-01 first, then by its risk score (0-5 attributes), the remaining ties in
+  random order. Expected recall over the sampling repetitions, at both pre-registered effort levels. Unlike the
+  framework at sampling's effort, it gets no credit for checkpoint days.
+- **Alternatives.** Rank every entry by the full NSA 240 attribute score (L2-JE-01 records it only for the entries
+  it flags) or add the entry amount as a tie-break. Rejected: the first needs a new analytic run on every world;
+  the second favours large entries, which only some violation types are.
+
+### D-57 Two-way cluster bootstrap
+- **Decision.** Each resample draws the replicates with replacement and the test-split business days with
+  replacement. A drawn day brings its injections in every drawn replicate, and recall is recomputed as the mean
+  over drawn replicates. An injection's day is the earliest business date among its touched entries.
+- **Reason.** All replicates inject into the same 7,085 recorded entries, so the days that make up that ledger are
+  a shared source of variation that the pre-registered interval cannot show. Other businesses and periods remain
+  outside both intervals.
+
+### D-58 Variants of the framework model
+- **Decision.** Variants are refitted on the train world with the main model's hyperparameters, calibrated with the
+  main method (except the Platt variant) and their tau is chosen on validation for their own decision rule. When a
+  variant restricts the rule flags, the decision counts and `flag_total` are recomputed from the per-rule columns
+  it keeps (the counts `flag_features` makes from findings).
+- **Reason.** No re-tuning, so a difference comes from the inputs, not from a new search.
+
+### D-59 Explanation checks
+- **Decision.** Mechanism features per subtle type, fixed from `inject/types_subtle.py`:
+  - V24: quantity ratios;
+  - V25: account-presence and pair-rarity features;
+  - V26: discount ratios;
+  - V27: roundness and receipt share;
+  - V28: days to month end and credit-note lag;
+  - V29: customer activity windows and days to month end;
+  - V30: cost drift.
+
+  A catch is the touched entry with the highest probability at or above tau. Chance is the probability that k
+  random features include a mechanism feature. Rule attribution counts a finding of the violated rule on a
+  flagged touched entry, or, for V18-V20, a checkpoint day listing a touched entry. In the intermediate
+  conditions, a flag is explained by its rule finding when a rule flagged the entry, and only by SHAP when Layer 3
+  alone did.
+
+### D-60 Checkpoint-day sensitivity
+- **Decision.** Implemented as pre-registered (§3): every entry in a flagged L2-AT-02 segment counts as flagged,
+  for L2, Layers 1 + 2 and the framework, with the same bootstrap.
+

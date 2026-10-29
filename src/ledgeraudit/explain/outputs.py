@@ -106,21 +106,15 @@ def opaque(entries: pd.Index, raw_score: np.ndarray) -> pd.DataFrame:
     return pd.DataFrame({"entity_id": entries, "score": raw_score})
 
 
-def rubric(
+def entry_criteria(
     transparent_out: pd.DataFrame,
-    opaque_out: pd.DataFrame,
     flagged_entries: set[str],
     registry: dict[str, Rule],
     sources_dir: Path,
     project_root: Path,
     known_entries: set[str],
-    y: np.ndarray,
-    calibrated: np.ndarray,
-    raw: np.ndarray,
-    stability: dict[str, float],
-    fidelity: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Score both conditions on the pre-registered criteria. Units are flagged entries (one output each)."""
+    """The rubric criteria for each transparent output (one per flagged entry)."""
     by_entry = transparent_out.groupby("entry_id")
 
     def source_ok(row: pd.Series) -> bool:
@@ -157,7 +151,32 @@ def rubric(
                 "unsupported_adverse": not supported,
             }
         )
-    t = pd.DataFrame(t_rows)
+    return pd.DataFrame(
+        t_rows,
+        columns=["entry", "traceable", "has_source", "statuses", "explained", "uncertainty", "unsupported_adverse"],
+    )
+
+
+def rubric(
+    transparent_out: pd.DataFrame,
+    opaque_out: pd.DataFrame,
+    flagged_entries: set[str],
+    registry: dict[str, Rule],
+    sources_dir: Path,
+    project_root: Path,
+    known_entries: set[str],
+    y: np.ndarray,
+    calibrated: np.ndarray,
+    raw: np.ndarray,
+    stability: dict[str, float],
+    fidelity: pd.DataFrame,
+    criteria: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Score both conditions on the pre-registered criteria. Units are flagged entries (one output each);
+    `criteria` are the per-output criteria when already computed (`entry_criteria`)."""
+    if criteria is None:
+        criteria = entry_criteria(transparent_out, flagged_entries, registry, sources_dir, project_root, known_entries)
+    t = criteria
     n = max(len(t), 1)
     status_counts = transparent_out["verification"].value_counts(normalize=True).round(4).to_dict()
     ece_calibrated = expected_calibration_error(y, calibrated)

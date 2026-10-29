@@ -178,3 +178,52 @@ model, feature, rule, calibration, threshold or metric:
    the false-positive waterfall shows a Layer 3-only false positive (D-46).
 4. Per-type framework-vs-sampling comparisons use attribute sampling at the framework's operating point; the plan
    did not name the design or effort level for this comparison (D-42).
+5. The entry-level sensitivity of §3 (each flagged checkpoint day counted as flagging every entry in it) was
+   missing from the first evaluation. It was added on 2026-10-29 (`outputs/tables/checkpoint_day_sensitivity.*`)
+   and changes no other number.
+6. Presentation (2026-10-29): the results summary states what Layer 3 adds as its recall on the violations
+   Layers 1 + 2 miss and on the subtle types, not its stand-alone recall, which re-counts rule-detected violations
+   through the flag features. The stand-alone row is still reported.
+
+## 12. Exploratory analyses (added after the test evaluation)
+
+Added on 2026-10-29 after a code and method review. They are **exploratory**: not pre-registered, run after the
+test results were known, labelled as such in every caption and in the results summary, and none was used to change
+a model, rule, feature, calibration, threshold, metric or verdict above. Refitted variants keep the main model's
+hyperparameters and calibration method and choose tau on the validation world.
+
+1. **What Layer 3 adds** (`layer3_increment`): the share of violations found only through Layer 3, Layer 3's recall
+   on the violations Layers 1 + 2 miss, and framework recall on the subtle and the rule-targeted types, with
+   replicate-stratified CIs, from the pre-registered detections.
+2. **Risk-based journal-entry testing** (`je_testing_comparison`): NSA 530 sampling is designed to estimate a
+   deviation rate, not to find violations, so it is a weak baseline for detection. An auditor testing journal
+   entries under NSA 240 selects them by risk. The baseline reviews the entries L2-JE-01 flags first, ordered by
+   its risk score, then the rest; ties go in random order, averaged over the sampling repetitions. It uses the
+   same two pre-registered effort levels. L2-JE-01 is itself part of Layer 2.
+3. **Two-way cluster bootstrap** (`cluster_bootstrap_ci`): the ten replicates share one base ledger, one period
+   and one trained model, so the pre-registered intervals reflect injection variability only. This bootstrap
+   resamples replicates and business days together.
+4. **Ranking ties** (`ranking_ties`): how many distinct values the isotonic-calibrated probabilities take, how many
+   entries sit exactly at tau, and recall@k at sampling's effort with ties broken by entry order (the pre-registered
+   implementation), by the uncalibrated score or at random.
+5. **Variants of the framework model** (`model_variants`):
+   - secondary-cited rules downgraded, with their flag features also removed (the pre-registered ablation left
+     them in the model);
+   - flag features from the decision rules only, so no interpretive, control-exception or risk-indicator findings
+     enter the model;
+   - the time-position features (fiscal month, days to month end) removed, because the test months lie outside
+     the train range;
+   - Platt calibration;
+   - the ledger-only XGBoost as Layer 3.
+   The first row recomputes the reported framework through the same code.
+6. **Mechanism recovery** (`mechanism_recovery`): for subtle violations that Layer 3 catches, whether the top SHAP
+   features of the most probable touched entry name the injector's mechanism. The mechanism map was fixed from the
+   injector code before the check was run. It is compared with chance and with the global ranking.
+7. **Rule attribution** (`rule_attribution`): for rule-targeted violations that the framework catches, whether the
+   transparent output cites the rule the injection violates.
+8. **Intermediate output conditions** (`rubric_conditions`): the rubric for conditions between opaque and
+   transparent (a calibrated probability with an interval only; rules and probability without SHAP). This
+   isolates what sources and SHAP add.
+9. **Blind-injection test**: violations designed by someone who has not seen the rules. The protocol is in
+   `docs/blind_test_protocol.md`; it has not been run, because it needs a second person.
+

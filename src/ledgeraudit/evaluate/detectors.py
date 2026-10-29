@@ -118,12 +118,15 @@ def violation_detected(world: EvalWorld, flagged: np.ndarray, *, uses_layer2: bo
 LAYER2_DETECTORS = ("L2", "L1+L2", "framework", "framework, secondary rules downgraded")
 
 
-def recall_at_k(world: EvalWorld, k: int) -> np.ndarray:
+def recall_at_k(world: EvalWorld, k: int, order: np.ndarray | None = None) -> np.ndarray:
     """Violations found when reviewing the k highest-ranked units: flagged checkpoint days first (critical), then
-    entries by severity and probability."""
+    entries by severity and probability. `order` (entry positions, best first) replaces that entry ranking; by
+    default ties keep entry order."""
     assert world.rank_score is not None
     days = min(world.segment_days, k)
-    order = np.argsort(-world.rank_score, kind="stable")[: max(k - days, 0)]
+    if order is None:
+        order = np.argsort(-world.rank_score, kind="stable")
+    order = order[: max(k - days, 0)]
     reviewed = np.zeros(len(world.frame), dtype=bool)
     reviewed[order] = True
     reviewed_entries = set(world.frame.index[reviewed])

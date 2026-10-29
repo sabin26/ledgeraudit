@@ -98,7 +98,9 @@ def retrain_framework(
     tr = train_mod.Dataset(train, train["label"].to_numpy(dtype=int), train["fy_month_meta"].to_numpy(dtype=int))
     va = train_mod.Dataset(valid, valid["label"].to_numpy(dtype=int), valid["fy_month_meta"].to_numpy(dtype=int))
     params = {k: main.params[k] for k in ("n_estimators", "max_depth", "learning_rate", "min_child_weight")}
-    model = train_mod._xgb(params, float((tr.y == 0).sum() / max(tr.y.sum(), 1)), seed, inputs.n_jobs, inputs.xgb_cfg)
+    model = train_mod.make_xgb(
+        params, float((tr.y == 0).sum() / max(tr.y.sum(), 1)), seed, inputs.n_jobs, inputs.xgb_cfg
+    )
     model.fit(tr.x[columns], tr.y)
     fitted = train_mod.Trained("xgboost_integrated", model, columns, params=dict(main.params))
     from sklearn.calibration import CalibratedClassifierCV

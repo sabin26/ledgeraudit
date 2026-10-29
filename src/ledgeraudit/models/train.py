@@ -140,7 +140,9 @@ def _logistic(c: float, seed: int) -> Pipeline:
     )
 
 
-def _xgb(params: dict[str, Any], scale_pos_weight: float, seed: int, n_jobs: int, cfg: dict[str, Any]) -> XGBClassifier:
+def make_xgb(
+    params: dict[str, Any], scale_pos_weight: float, seed: int, n_jobs: int, cfg: dict[str, Any]
+) -> XGBClassifier:
     return XGBClassifier(
         n_estimators=int(params["n_estimators"]),
         max_depth=int(params["max_depth"]),
@@ -202,7 +204,7 @@ def xgboost(
     grid = [dict(zip(cfg["grid"], values, strict=True)) for values in itertools.product(*cfg["grid"].values())]
 
     def make(params: dict[str, Any], y: np.ndarray) -> XGBClassifier:
-        return _xgb(params, float((y == 0).sum() / max(y.sum(), 1)), seed, n_jobs, cfg)
+        return make_xgb(params, float((y == 0).sum() / max(y.sum(), 1)), seed, n_jobs, cfg)
 
     cv = expanding_cv(train, columns, folds, make, grid)
     ranked = cv.sort_values(
@@ -251,7 +253,7 @@ def bootstrap_retrains(
         rng = np.random.default_rng(seed)
         pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
         idx = np.concatenate([rng.choice(pos, len(pos)), rng.choice(neg, len(neg))])
-        model = _xgb(trained.params, float(trained.params["scale_pos_weight"]), seed, n_jobs, cfg)
+        model = make_xgb(trained.params, float(trained.params["scale_pos_weight"]), seed, n_jobs, cfg)
         model.fit(train.x.iloc[idx][trained.columns], y[idx])
         cal = CalibratedClassifierCV(FrozenEstimator(model), method=trained.calibration_method)
         cal.fit(valid.x[trained.columns], valid.y)

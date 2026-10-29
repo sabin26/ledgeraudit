@@ -99,6 +99,52 @@ def _source(*paths: str) -> str:
     return "Source: " + ", ".join(f"`{p}`" for p in paths) + "."
 
 
+def _exploratory(t: Path, table: Any) -> list[str]:
+    """The analyses added after the test evaluation, each from its table (docs/analysis_plan.md §12)."""
+    sections = [
+        (
+            "je_testing_comparison",
+            "Risk-based journal-entry testing (NSA 240) at equal effort: a stronger baseline than periodic sampling, "
+            "which estimates deviation rates rather than hunting violations. L2-JE-01 is itself part of Layer 2.",
+        ),
+        (
+            "cluster_bootstrap_ci",
+            "Uncertainty: the 10 replicates share one base ledger, one period and one trained model, so the "
+            "pre-registered CIs reflect injection variability only. Resampling business days as well widens them; "
+            "neither interval covers other businesses or periods.",
+        ),
+        (
+            "ranking_ties",
+            "Ranking ties: isotonic calibration (a step function fitted on the validation world) gives coarse "
+            "probabilities; the pre-registered review order breaks ties by entry order.",
+        ),
+        (
+            "model_variants",
+            "Variants of the framework model (main hyperparameters; calibration and tau on validation). The first row "
+            "recomputes the reported framework through the same code.",
+        ),
+        (
+            "mechanism_recovery",
+            "Explanations against the known injection mechanism (subtle types caught by Layer 3).",
+        ),
+        ("rule_attribution", "Rule-targeted violations: does the transparent output cite the violated rule?"),
+        ("rubric_conditions", "H2 criteria for intermediate output conditions (what sources and SHAP add)."),
+    ]
+    present = [(name, text) for name, text in sections if (t / f"{name}.csv").exists()]
+    if not present:
+        return []
+    lines = [
+        "## Exploratory analyses (post hoc, not pre-registered)",
+        "",
+        "Added after the test evaluation in response to a review (`docs/analysis_plan.md` §12); none changes a "
+        "pre-registered model, rule, threshold or number above, and none was used to choose anything.",
+        "",
+    ]
+    for name, text in present:
+        lines += [f"- {text}", "", _md(table(name)), "", _source(f"outputs/tables/{name}.csv"), ""]
+    return lines
+
+
 def build(outputs: Path, timings: dict[str, float]) -> str:
     t = outputs / "tables"
 
@@ -222,9 +268,26 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
     subtle_view["framework 95 % CI"] = [
         f"{r.framework_ci_low:.3f}-{r.framework_ci_high:.3f}" for r in subtle.itertuples()
     ]
+    lines += ["## Per-layer contributions and ablations", ""]
+    if (t / "layer3_increment.csv").exists():
+        inc = table("layer3_increment").set_index("measure")
+        key = "Layer 3 incremental recall: violations Layers 1 + 2 miss"
+        lines += [
+            "**What Layer 3 adds** (exploratory presentation of the pre-registered detections). The integrated model "
+            "takes the Layer 1 / Layer 2 findings as inputs, so its stand-alone recall (the row "
+            '"L3 (framework model at tau)" below) re-counts violations the rules already catch. The evidence for '
+            "Layer 3 is its recall on the violations the rules miss: "
+            + _ci(inc.loc[key], "value", "ci_low", "ci_high")
+            + ", and on the subtle types: "
+            + _ci(inc.loc["framework recall, subtle types V24-V30"], "value", "ci_low", "ci_high")
+            + ".",
+            "",
+            _md(table("layer3_increment").drop(columns="note")),
+            "",
+            _source("outputs/tables/layer3_increment.csv"),
+            "",
+        ]
     lines += [
-        "## Per-layer contributions and ablations",
-        "",
         _md(view),
         "",
         _source("outputs/tables/main_metrics.csv", "outputs/figures/ablations.png", "outputs/figures/pr_curves.png"),
@@ -285,6 +348,23 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
             "outputs/tables/error_false_positives.csv",
         ),
         "",
+        *(
+            [
+                "- Pre-registered sensitivity (`docs/analysis_plan.md` §3; run after the first evaluation): each "
+                "flagged checkpoint day counted as flagging every entry in it.",
+                "",
+                _md(
+                    table("checkpoint_day_sensitivity")[
+                        ["detector", "counting", "entry_precision", "entry_recall", "fp_per_1000_negatives"]
+                    ]
+                ),
+                "",
+                _source("outputs/tables/checkpoint_day_sensitivity.csv"),
+                "",
+            ]
+            if (t / "checkpoint_day_sensitivity.csv").exists()
+            else []
+        ),
         "Natural findings on the recorded export (case studies; findings, never labels):",
         "",
         _md(table("natural_case_studies")),
@@ -338,6 +418,8 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
         "",
     ]
 
+    lines += _exploratory(t, table)
+
     # Leakage check
     lines += [
         "## Injection distinguishability",
@@ -354,6 +436,20 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
     not_testable = reg[~reg["testable_on_dataset"].astype(bool)][["rule_id", "version", "title", "testable_reason"]]
     status = current[current["verification"] != "verified"][["rule_id", "title", "verification", "severity"]]
     status = status.sort_values(["verification", "rule_id"], kind="stable")
+    natural = table("layer1_natural_findings")
+    decision = natural[
+        natural["severity"].isin(["critical", "high"]) & natural["testable_on_dataset"].astype(bool)
+    ].drop_duplicates("rule_id")
+    silent = decision[decision["findings_full_export"] == 0]
+    lines += [
+        "## External validity of the rule results",
+        "",
+        f"- {len(silent)} of {len(decision)} testable Layer 1 decision rules have no finding on the recorded export "
+        f"({', '.join(silent['rule_id'])}): the source system kept those invariants on every entry, so their recall "
+        "measures injected breaks that a ledger from this system does not produce on its own. "
+        + _source("outputs/tables/layer1_natural_findings.csv"),
+        "",
+    ]
     lines += [
         "## Rules not testable on the dataset",
         "",
