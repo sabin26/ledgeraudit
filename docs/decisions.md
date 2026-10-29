@@ -288,3 +288,66 @@ Numbers quoted as evidence come from the pipeline outputs named in the entry.
 - **Limitation.** After V30 raises a receipt's cost, later issues of that item keep their recorded weighted-
   average cost; no rule checks issue cost against the running average, so this leaves no signal, but the stock
   value is internally inconsistent with a full weighted-average recomputation.
+
+## Phase 7: features and models (train and validation only)
+
+### D-34 Reference statistics come from the recorded train months
+- **Decision.** Item medians, historical unit costs and account-pair rarities for the features, and the Layer 2
+  reference (materiality, NSA 520 expectations, pair rarity), are computed once from the recorded ledger's train
+  months, before any injection, and applied unchanged to every world.
+- **Alternatives.** Compute them from the injected train world.
+- **Evidence.** With the injected train world as reference, the invented account codes of V02 (4100, 4010,
+  6400, 1400) became feature columns of their own, so the model could learn the injector's code list rather
+  than "posting to an account never used before"; with the recorded months they fall into
+  `acct_unseen_in_train`.
+
+### D-35 Feature set
+- **Decision.** Entry-level, point-in-time features (`features/build.py`): amount and structure; account
+  presence by side; document kind, branch and payment method; VAT and discount ratios; quantity and unit-cost
+  deviations against the train reference; account-pair rarity; customer and supplier 7- and 30-day activity,
+  credit-limit utilisation and its trend, days since the previous activity; days to the BS month end, BS month,
+  entry lag; round-amount and first-digit features; a 30-day z-score per account and branch. Burst days are
+  missing: windows are computed over the clean population and carry a `window_has_burst` indicator. Hour of day
+  and every injection artefact (identifiers, voucher gaps, new-entry markers) are excluded. Layer 1 / Layer 2
+  flag counts (`flag_*`) are used only by the integrated model.
+
+### D-36 The framework's Layer 3 model and its threshold
+- **Decision.** The framework uses the integrated XGBoost (ledger features plus Layer 1 / Layer 2 flags).
+  tau is chosen on validation to maximise the F2 of the whole decision rule (rules OR p >= tau) with at most
+  10 % of entries flagged; each standalone model has its own F2-optimal threshold for comparisons.
+- **Evidence.** `outputs/tables/validation_metrics.*`: integrated XGBoost average precision 0.908 on validation,
+  ledger-only XGBoost 0.663, logistic regression 0.607, ECOD 0.182, Isolation Forest 0.140; framework tau 0.25
+  flags 3.6 % of validation entries.
+
+### D-37 Calibration choice without reusing the same data
+- **Decision.** Isotonic vs Platt is chosen by 5-fold cross-validated Brier score *within* validation, then the
+  chosen calibrator is fitted on all of validation around a `FrozenEstimator` (scikit-learn 1.9 removed
+  `cv="prefit"`).
+- **Reason.** Scoring a calibrator on the data it was fitted on favours isotonic regression.
+
+### D-38 Hyperparameter search
+- **Decision.** XGBoost: a 16-point grid (depth 3/5, learning rate 0.05/0.1, 200/400 trees, min child weight
+  1/5), subsample and column sample 0.8, `tree_method="hist"`, `scale_pos_weight` = negatives / positives in
+  the fitting data, fixed `n_jobs` and seed. Logistic regression: C in {0.01, 0.1, 1, 10}. Selection by mean
+  average precision over the four expanding-window folds (D-08); ties go to the smaller model.
+
+### D-39 Unsupervised detectors
+- **Decision.** Isolation Forest (300 trees, 512 samples) and ECOD are fitted on the train world's train
+  entries without labels; missing features (not applicable to a document kind) are set to 0; thresholds are
+  chosen on validation (F2 within capacity). ECOD needs no parameters (Li et al. 2023). IF + XGBoost adds the
+  Isolation Forest score as an XGBoost feature (cf. Carcillo et al. 2021).
+- **Benchmarks.** ADBench (Han et al. 2022) found no unsupervised detector best across datasets, which is why
+  Isolation Forest is compared with a parameter-free one (ECOD); Grinsztajn et al. (2022) support tree
+  ensembles over deep models on tabular data, and logistic regression is the linear supervised reference.
+- **Not built.** A deep autoencoder (Schreyer et al. 2017) stays in the discussion and future work, to keep the
+  stack small and reproducible on a laptop.
+
+### D-40 Probability intervals
+- **Decision.** Ten XGBoost retrains on stratified bootstrap samples of train (chosen hyperparameters), each
+  calibrated on validation with the chosen method; the interval is the 5th-95th percentile of their calibrated
+  probabilities. The same retrains feed the SHAP stability analysis.
+
+### D-41 Line length
+- **Decision.** Ruff line length 120 (was 110), applied to the whole code base in one formatting change.
+- **Reason.** Figure and table captions name their source and split and are long; wrapping them mid-sentence
+  hurt readability.

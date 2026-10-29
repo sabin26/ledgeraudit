@@ -27,6 +27,8 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 | `rules` | the rule registry table and Layer 1 on the recorded export (natural findings) |
 | `analytics` | Layer 2 on the recorded export (natural findings) and NSA 320 materiality |
 | `inject` | train, validation and 10 test-replicate worlds with injected violations, Layers 1-2 on each, the injection log and the distinguishability test |
+| `features` | point-in-time entry features for every world |
+| `train` | Isolation Forest, ECOD, logistic regression and XGBoost on train; calibration and thresholds on validation |
 
 Notebooks in `notebooks/` are thin wrappers around the same package functions.
 
