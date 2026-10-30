@@ -6,7 +6,15 @@ import pytest
 
 from ledgeraudit.baseline_sampling import sampling
 from ledgeraudit.evaluate import metrics
-from ledgeraudit.evaluate.run import average_precision
+from ledgeraudit.evaluate.run import (
+    ENTRY_METRICS,
+    AveragePrecisions,
+    EntryMetrics,
+    average_precision,
+    column_means,
+    rows_stat,
+    score_ranks,
+)
 from ledgeraudit.models.train import f2_threshold, framework_threshold
 
 
@@ -62,6 +70,32 @@ def test_replicate_bootstrap_and_holm() -> None:
     stat = metrics.replicate_bootstrap(groups, np.mean, 200, 0)
     assert stat["mean"] == 0.5 and stat["ci_low"] == 0.5 == stat["ci_high"]
     assert metrics.holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+
+
+def _same(a: dict[str, float], b: dict[str, float]) -> bool:
+    return a.keys() == b.keys() and all(a[k] == b[k] or (math.isnan(a[k]) and math.isnan(b[k])) for k in a)
+
+
+def test_bootstrap_of_many_statistics_equals_one_bootstrap_per_statistic() -> None:
+    rng = np.random.default_rng(1)
+    # Labels, two detectors' flags and scores with ties; an empty and a tiny replicate make some statistics NaN.
+    groups = []
+    for n in (60, 0, 45, 3):
+        y = rng.integers(0, 2, n)
+        groups.append(np.column_stack([y, rng.integers(0, 2, n), rng.random(n) < 0.1, np.round(rng.random(n), 1)]))
+    flags = [g[:, :3].astype(float) for g in groups]
+    many = metrics.replicate_bootstrap_many(flags, EntryMetrics(), 300, 7)
+    for d in range(2):
+        for m, (_, fn) in enumerate(ENTRY_METRICS):
+            one = metrics.replicate_bootstrap([g[:, [0, 1 + d]] for g in flags], rows_stat(fn), 300, 7)
+            assert _same(many[d * len(ENTRY_METRICS) + m], one)
+    ranked = [np.column_stack([g[:, 0], score_ranks(g[:, 3])]) for g in groups]
+    ap = metrics.replicate_bootstrap_many(ranked, AveragePrecisions(), 300, 7)[0]
+    assert _same(ap, metrics.replicate_bootstrap([g[:, [0, 3]] for g in groups], rows_stat(average_precision), 300, 7))
+    hits = [g[:, 1:3].astype(float) for g in groups]
+    means = metrics.replicate_bootstrap_many(hits, column_means, 300, 7)
+    for d in range(2):
+        assert _same(means[d], metrics.replicate_bootstrap([h[:, d] for h in hits], np.mean, 300, 7))
 
 
 def test_average_precision_matches_sklearn() -> None:

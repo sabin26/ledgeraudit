@@ -14,7 +14,7 @@ from hypothesis import strategies as st
 from ledgeraudit.inject.base import Plan, fit_train_model
 from ledgeraudit.inject.carriers import build_pools
 from ledgeraudit.inject.catalogue import CATALOGUE, CODES, ViolationType
-from ledgeraudit.inject.ops import World, allocate_vat, insert_entry, seal, shift_series
+from ledgeraudit.inject.ops import SERIES_RE, World, allocate_vat, insert_entry, seal, series_numbers, shift_series
 from ledgeraudit.inject.pipeline import WorldSpec, entry_labels, injection_frame, type_counts
 from ledgeraudit.inject.rechain import rechain_from
 from ledgeraudit.layer1.base import LedgerView
@@ -135,6 +135,18 @@ def test_shift_series_renumbers_every_reference() -> None:
     for table in ("sales_invoice_lines", "receivable_balances", "inventory_movements"):
         refs = set(w[table]["invoice_number"]) - {""}
         assert refs <= numbers
+
+
+@given(
+    st.lists(st.text(alphabet="INV-PKR1029\n", max_size=9), min_size=1, max_size=30),
+    st.sampled_from(["INV-", "PKR-INV-", "", "INV-1", "IN"]),
+    st.booleans(),
+)
+def test_series_numbers_match_the_series_regex(values: list[str], prefix: str, non_ascii: bool) -> None:
+    column = pd.Series([*values, "INV-१२"] if non_ascii else values, dtype="str")
+    parts = column.str.extract(SERIES_RE)
+    expected = pd.to_numeric(parts[1], errors="coerce").where(parts[0] == prefix)
+    pd.testing.assert_series_equal(series_numbers(column, prefix), expected.astype("float64"), check_names=False)
 
 
 def test_insert_entry_keeps_voucher_order_and_balances() -> None:

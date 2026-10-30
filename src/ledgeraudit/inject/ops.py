@@ -354,6 +354,24 @@ def split_number(number: str) -> tuple[str, int]:
     return str(parts[0]), int(parts[1])
 
 
+def series_numbers(values: pd.Series, prefix: str) -> pd.Series:
+    """The number of each value that SERIES_RE splits into `prefix` and digits; NaN for every other value.
+
+    For ASCII text without line breaks that is exactly `prefix` followed by one or more of 0-9, found with string
+    kernels instead of a regex over every value; other text goes through SERIES_RE itself. SERIES_RE's lazy prefix
+    never ends in a digit, so a prefix that does matches nothing."""
+    if prefix and prefix[-1] in "0123456789":
+        return pd.Series(np.nan, index=values.index)
+    if values.str.isascii().all() and not values.str.contains("\n", regex=False).any():
+        rest = values.str.slice(len(prefix))
+        hit = (values.str.startswith(prefix) & rest.str.fullmatch("[0-9]+")).to_numpy(dtype=bool)
+        numbers = np.full(len(values), np.nan)
+        numbers[hit] = rest[hit].astype("int64").to_numpy()
+        return pd.Series(numbers, index=values.index)
+    parts = values.str.extract(SERIES_RE)
+    return pd.to_numeric(parts[1], errors="coerce").where(parts[0] == prefix)
+
+
 def shift_series(world: World, prefix: str, from_seq: int, delta: int, *, credit_notes: bool = False) -> None:
     """Renumber every document of a series from `from_seq` on by `delta`, in every referencing table."""
     if credit_notes:
@@ -374,9 +392,8 @@ def shift_series(world: World, prefix: str, from_seq: int, delta: int, *, credit
     for table, columns in refs.items():
         frame = world[table]
         for column in columns:
-            parts = frame[column].str.extract(SERIES_RE)
-            seq = pd.to_numeric(parts[1], errors="coerce")
-            hit = (parts[0] == prefix) & (seq >= from_seq)
+            seq = series_numbers(frame[column], prefix)
+            hit = seq >= from_seq
             if hit.any():
                 frame = frame.copy()
                 frame.loc[hit, column] = prefix + (seq[hit] + delta).astype("int64").astype("str")
@@ -391,10 +408,8 @@ def next_free_in_series(world: World, prefix: str, after_date: pd.Timestamp, *, 
         else ("sales_invoices", "invoice_number", "legal_date_ad")
     )
     frame = world[table]
-    parts = frame[number_col].str.extract(SERIES_RE)
-    in_series = frame[parts[0] == prefix]
-    seq = pd.to_numeric(parts.loc[in_series.index, 1]).astype("int64")
-    before = seq[in_series[date_col] <= after_date]
+    seq = series_numbers(frame[number_col], prefix)
+    before = seq[seq.notna() & (frame[date_col] <= after_date)]
     position = int(before.max()) + 1 if len(before) else 1
     shift_series(world, prefix, position, 1, credit_notes=credit_notes)
     return position
@@ -458,7 +473,7 @@ def insert_entry(
 def branch_ids(world: World) -> dict[str, str]:
     """branch_code -> the audit branch_id, read from invoice-preparation events."""
     events = world["audit_events"]
-    prep = events[events["action_name"] == "billing.invoice.prepare"][["resource_id", "branch_id"]]
+    prep = events.loc[events["action_name"] == "billing.invoice.prepare", ["resource_id", "branch_id"]]
     inv = world["sales_invoices"][["invoice_id", "branch_code"]]
     joined = prep.merge(inv, left_on="resource_id", right_on="invoice_id").drop_duplicates("branch_code")
     return dict(zip(joined["branch_code"], joined["branch_id"], strict=True))
@@ -475,7 +490,8 @@ def new_events(
     rows: list[dict[str, Any]] = []
     moment = at
     for action, resource, prefix in specs:
-        template = events[events["action_name"] == action].iloc[0]
+        # The first event of the action, located without filtering every column of the audit trail.
+        template = events.iloc[int(np.flatnonzero((events["action_name"] == action).to_numpy())[0])]
         moment = after(moment, rng, 0.001, 0.3)
         row = {str(k): v for k, v in template.to_dict().items()}
         row.update(

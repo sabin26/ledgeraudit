@@ -81,7 +81,6 @@ def replicate_bootstrap(
     resampling the units within every replicate (stratified bootstrap)."""
     rng = np.random.default_rng(seed)
     point_values = [statistic(g) for g in groups if len(g)]
-    point = float(np.mean(point_values)) if point_values else float("nan")
     draws = np.empty(resamples)
     for i in range(resamples):
         values = []
@@ -89,14 +88,43 @@ def replicate_bootstrap(
             if len(g):
                 values.append(statistic(g[rng.integers(0, len(g), len(g))]))
         draws[i] = np.mean(values) if values else np.nan
+    return _summary(np.asarray(point_values, dtype="float64"), draws, level)
+
+
+def replicate_bootstrap_many(
+    groups: Sequence[np.ndarray],
+    statistics: Callable[[np.ndarray], np.ndarray],
+    resamples: int,
+    seed: int,
+    level: float = 0.95,
+) -> list[dict[str, float]]:
+    """`replicate_bootstrap` of several statistics of the same units in one pass: `statistics(units)` returns one
+    value per statistic. The resampled units are those `replicate_bootstrap` draws with the same seed, so each result
+    equals `replicate_bootstrap` of that statistic alone. Needs at least one non-empty replicate."""
+    rng = np.random.default_rng(seed)
+    used = [g for g in groups if len(g)]
+    if not used:
+        raise ValueError("every replicate is empty")
+    point_values = np.array([statistics(g) for g in used], dtype="float64").T.copy()
+    draws = np.empty((len(point_values), resamples))
+    values = np.empty_like(point_values)
+    for i in range(resamples):
+        for j, g in enumerate(used):
+            values[:, j] = statistics(g[rng.integers(0, len(g), len(g))])
+        for s, row in enumerate(values):
+            draws[s, i] = np.mean(row)
+    return [_summary(p, d, level) for p, d in zip(point_values, draws, strict=True)]
+
+
+def _summary(point_values: np.ndarray, draws: np.ndarray, level: float) -> dict[str, float]:
     alpha = (1 - level) / 2
     low, high = np.nanpercentile(draws, [100 * alpha, 100 * (1 - alpha)])
     return {
-        "mean": point,
+        "mean": float(np.mean(point_values)) if len(point_values) else float("nan"),
         "ci_low": float(low),
         "ci_high": float(high),
         "replicate_sd": float(np.std(point_values, ddof=1)) if len(point_values) > 1 else float("nan"),
-        "p_le_zero": float((np.sum(draws <= 0) + 1) / (resamples + 1)),
+        "p_le_zero": float((np.sum(draws <= 0) + 1) / (len(draws) + 1)),
     }
 
 

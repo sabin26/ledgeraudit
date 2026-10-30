@@ -99,11 +99,11 @@ def test_stored_scores_are_reused_only_for_the_same_bundle(tmp_path: Path) -> No
 
 
 def test_bootstraps_in_workers_equal_the_serial_ones() -> None:
-    from ledgeraudit.evaluate.run import Settings, bootstraps, entry_fbeta, rows_stat
+    from ledgeraudit.evaluate.run import EntryMetrics, Settings, bootstraps, column_means
 
     rng = np.random.default_rng(0)
     groups = [np.column_stack([rng.integers(0, 2, 50), rng.random(50)]) for _ in range(3)]
-    jobs = [(groups, rows_stat(entry_fbeta(2.0))), ([g[:, 1] for g in groups], np.mean)]
+    jobs = [(groups, EntryMetrics()), ([g[:, 1:] for g in groups], column_means)]
     serial = bootstraps(jobs, Settings(100, 1, 5, 10))
     with Pool(2) as pool:
         parallel = bootstraps(jobs, Settings(100, 1, 5, 10, pool))

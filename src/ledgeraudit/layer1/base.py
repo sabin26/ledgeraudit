@@ -85,7 +85,8 @@ def attach_entry_facts(rows: pd.DataFrame, view: LedgerView) -> pd.DataFrame:
     if rows.empty or "entry_id" not in rows:
         return rows
     info = view.entry_info
-    known = rows["entry_id"].isin(info.index)
+    # The index's hash table is built once per view; `isin` would convert all of its values on every call.
+    known = info.index.get_indexer(pd.Index(rows["entry_id"])) >= 0
     out = rows.copy()
     for col, src in (
         ("branch_code", "branch_code"),

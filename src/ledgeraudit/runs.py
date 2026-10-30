@@ -27,7 +27,6 @@ PACKAGES = (
     "shap",
     "numba",
     "pyod",
-    "statsmodels",
     "matplotlib",
     "pyarrow",
     "pandera",

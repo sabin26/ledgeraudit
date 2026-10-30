@@ -545,3 +545,39 @@ threshold or metric; analyses added after the test evaluation are labelled explo
   own seed, so the schedule cannot change a result. Checked: outputs identical, apart from runtimes and run ids, to
   the run before the change and between two runs (`make reproduce-check`). `make all` took 13 minutes with
   `n_jobs: 4`, against 40 before (inject 168 s against 603 s, evaluate 446 s against 1,584 s).
+
+### D-65 Faster world building and bootstraps with identical outputs
+- **Decision.** After profiling one test world and the `evaluate` step (cProfile), only what dominated changed:
+  - Document-number series are read with string kernels (prefix followed by digits) instead of a regex over six
+    tables on every renumbering (`inject.ops.series_numbers`; non-ASCII text and line breaks still go through
+    `SERIES_RE`).
+  - Audit-trail rows are located without filtering all 23 columns (`new_events` templates, `branch_ids`).
+  - `attach_entry_facts` looks entries up in the view's index instead of `Series.isin`, which in pandas 3 converts
+    every lookup value to an Arrow scalar on each call.
+  - Hash-chain payloads are built column-wise with Arrow and numpy (`chain.payloads`). The row-by-row
+    implementation stays as the reference (`chain.payloads_by_row`) and builds any chunk with a value outside the
+    handled shapes (non-canonical UUID, timestamp not in strict RFC 3339 UTC form, missing value).
+  - Bootstrap statistics of the same units share one pass over the same resamples
+    (`metrics.replicate_bootstrap_many`): the entry-level metrics of every detector from integer counts, PR-AUC
+    from dense score ranks (a stable sort of the ranks orders units as a stable sort of the scores does), hit rates
+    as column means of 0/1 values. Used by the main detection table, per-type recall, per-group metrics and the
+    checkpoint-day sensitivity.
+  - `entry_features` returns a consolidated frame, so adding columns no longer fragments it (201 pandas
+    `PerformanceWarning`s per run before, none after).
+  - `statsmodels` is removed: nothing imports it. The lock also drops formulaic, interface-meta, patsy and wrapt,
+    which only it needed; no other version changed.
+- **Alternatives.** DuckDB, DataFusion or Polars for the rules: each rule takes at most about 1 s per world, and a
+  rewrite of validated rules risks the findings. Polars was measured on the remaining operation kinds (3.5-7.7x
+  faster on 2-14 ms operations, but 10-13 ms per pandas/Polars conversion of the audit trail). Lance: no vector or
+  random-access workload. `pyarrow.compute.extract_regex` for the series: identical but no faster. `n_jobs: 5`:
+  543 s against 548 s with peak memory 8.8 GB against 7.7 GB; the pickled models store `n_jobs`, so the bundle's
+  SHA-256 in `metrics/train.json` changes although every booster and prediction is identical. `n_jobs` stays 4.
+- **Evidence.** `make all` on this laptop with `n_jobs: 4`: 847 s before (commit e58502d), 548 s after. By step:
+  inject 169 s to 99 s, evaluate 454 s to 272 s (robustness 322 s to 208 s, pre-registered bootstraps 54 s to
+  18 s), baseline 6.0 s to 2.5 s, analytics 6.3 s to 4.7 s; features, train and explain unchanged. A test world
+  builds in 22 s instead of 39 s and the train world in 53 s instead of 104 s. `scripts/compare_runs.py` between
+  the two runs: identical apart from runtimes and run ids (184 tables, 10 findings, 2 injection files, 8 Tableau
+  extracts, 49 figures, metrics, H1 verdict). Equivalence tests: `tests/test_chain.py` (payload bytes),
+  `tests/test_inject.py` (hypothesis property test of `series_numbers` against `SERIES_RE`),
+  `tests/test_sampling_metrics.py` (batched against one-at-a-time bootstraps, with ties, NaN statistics and empty
+  replicates). On the full audit trail the column-wise payloads equal the row-by-row ones byte for byte.

@@ -51,11 +51,36 @@ CALIBRATED = ("logistic_regression", "xgboost", "if_xgboost", "xgboost_integrate
 def average_precision(y: np.ndarray, score: np.ndarray) -> float:
     if y.sum() == 0 or y.sum() == len(y):
         return float("nan")
-    order = np.argsort(-score, kind="stable")
+    return _precision_at_positives(y, np.argsort(-score, kind="stable"))
+
+
+def _precision_at_positives(y: np.ndarray, order: np.ndarray) -> float:
     ys = y[order]
     tp = np.cumsum(ys)
     precision = tp / np.arange(1, len(ys) + 1)
     return float(precision[ys == 1].mean())
+
+
+def score_ranks(score: np.ndarray) -> np.ndarray:
+    """Dense rank of each score from the highest (0); equal scores share a rank. A stable sort of the ranks orders
+    the units as a stable sort of the negated scores does."""
+    return np.unique(-score, return_inverse=True)[1]
+
+
+@dataclass(frozen=True)
+class AveragePrecisions:
+    """`average_precision` of each detector from rows (label, `score_ranks` of detector 1's scores, ...). Sorting
+    small integers is much faster than sorting scores and gives the same order, so the same values."""
+
+    def __call__(self, rows: np.ndarray) -> np.ndarray:
+        y = rows[:, 0].astype(int)
+        out = np.full(rows.shape[1] - 1, np.nan)
+        if y.sum() == 0 or y.sum() == len(y):
+            return out
+        ranks = rows[:, 1:].astype(np.int16 if len(rows) < 1 << 15 else np.int64)
+        for d in range(len(out)):
+            out[d] = _precision_at_positives(y, np.argsort(ranks[:, d], kind="stable"))
+        return out
 
 
 @dataclass(frozen=True)
@@ -73,14 +98,24 @@ def rows_stat(fn: Callable[[np.ndarray, np.ndarray], float]) -> RowsStat:
     return RowsStat(fn)
 
 
+def _share(part: float, total: float) -> float:
+    return part / total if total else float("nan")
+
+
+def _fbeta(p: float, r: float, beta: float) -> float:
+    if not p or not r or np.isnan(p) or np.isnan(r):
+        return 0.0
+    return (1 + beta**2) * p * r / (beta**2 * p + r)
+
+
 def entry_precision(y: np.ndarray, f: np.ndarray) -> float:
     tp, fp = float(((y == 1) & (f > 0)).sum()), float(((y == 0) & (f > 0)).sum())
-    return tp / (tp + fp) if tp + fp else float("nan")
+    return _share(tp, tp + fp)
 
 
 def entry_recall(y: np.ndarray, f: np.ndarray) -> float:
     tp, fn = float(((y == 1) & (f > 0)).sum()), float(((y == 1) & (f == 0)).sum())
-    return tp / (tp + fn) if tp + fn else float("nan")
+    return _share(tp, tp + fn)
 
 
 @dataclass(frozen=True)
@@ -88,10 +123,7 @@ class EntryFbeta:
     beta: float
 
     def __call__(self, y: np.ndarray, f: np.ndarray) -> float:
-        p, r = entry_precision(y, f), entry_recall(y, f)
-        if not p or not r or np.isnan(p) or np.isnan(r):
-            return 0.0
-        return (1 + self.beta**2) * p * r / (self.beta**2 * p + r)
+        return _fbeta(entry_precision(y, f), entry_recall(y, f), self.beta)
 
 
 def entry_fbeta(beta: float) -> EntryFbeta:
@@ -101,6 +133,33 @@ def entry_fbeta(beta: float) -> EntryFbeta:
 def fp_per_1000(y: np.ndarray, f: np.ndarray) -> float:
     neg = y == 0
     return 1000 * float((f[neg] > 0).mean()) if neg.any() else float("nan")
+
+
+@dataclass(frozen=True)
+class EntryMetrics:
+    """ENTRY_METRICS of each detector from rows (label, flag of detector 1, ...), detector by detector, from the
+    counts the single-metric functions use, so with the same values."""
+
+    def __call__(self, rows: np.ndarray) -> np.ndarray:
+        y = rows[:, 0].astype(int)
+        pos, neg = (y == 1)[:, None], (y == 0)[:, None]
+        flags = rows[:, 1:]
+        tp = (pos & (flags > 0)).sum(axis=0).astype(float)
+        fp = (neg & (flags > 0)).sum(axis=0).astype(float)
+        fn = (pos & (flags == 0)).sum(axis=0).astype(float)
+        negatives = float(neg.sum())
+        out = []
+        for d in range(flags.shape[1]):
+            p, r = _share(tp[d], tp[d] + fp[d]), _share(tp[d], tp[d] + fn[d])
+            fp_rate = 1000 * (fp[d] / negatives) if negatives else float("nan")
+            out += [p, r, _fbeta(p, r, 1.0), _fbeta(p, r, 2.0), fp_rate]
+        return np.array(out)
+
+
+def column_means(rows: np.ndarray) -> np.ndarray:
+    """The mean of each column. Sums of 0/1 values are exact in any order, so for hit indicators each value equals
+    `np.mean` of the column alone."""
+    return rows.mean(axis=0)
 
 
 @dataclass
@@ -113,16 +172,16 @@ class Settings:
     pool: Pool | None = None
 
 
-Job = tuple[list[np.ndarray], Callable[[np.ndarray], float]]
+Job = tuple[list[np.ndarray], Callable[[np.ndarray], np.ndarray]]
 
 
-def bootstraps(jobs: list[Job], settings: Settings) -> list[dict[str, float]]:
-    """`metrics.replicate_bootstrap` for every (groups, statistic) job, each with the settings' seed."""
+def bootstraps(jobs: list[Job], settings: Settings) -> list[list[dict[str, float]]]:
+    """`metrics.replicate_bootstrap_many` for every (groups, statistics) job, each with the settings' seed."""
     if settings.pool is None:
-        return [metrics.replicate_bootstrap(g, stat, settings.resamples, settings.seed) for g, stat in jobs]
+        return [metrics.replicate_bootstrap_many(g, stats, settings.resamples, settings.seed) for g, stats in jobs]
     futures = [
-        settings.pool.submit(metrics.replicate_bootstrap, g, stat, settings.resamples, settings.seed)
-        for g, stat in jobs
+        settings.pool.submit(metrics.replicate_bootstrap_many, g, stats, settings.resamples, settings.seed)
+        for g, stats in jobs
     ]
     return [f.result() for f in futures]
 
@@ -142,22 +201,18 @@ def detection_table(worlds: list[EvalWorld], settings: Settings) -> tuple[pd.Dat
         name: [violation_detected(w, w.flags[name], uses_layer2=name in LAYER2_DETECTORS) for w in worlds]
         for name in DETECTORS
     }
-    keys: list[tuple[str, str]] = []
-    jobs: list[Job] = []
-    for name in DETECTORS:
-        keys.append((name, "recall"))
-        jobs.append(([h.astype(float) for h in detected[name]], np.mean))
-        pairs = [np.column_stack([w.y, w.flags[name].astype(float)]) for w in worlds]
-        for label, fn in ENTRY_METRICS:
-            keys.append((name, label))
-            jobs.append((pairs, rows_stat(fn)))
-        if name in SCORED:
-            keys.append((name, "pr_auc"))
-            jobs.append(([np.column_stack([w.y, w.scores[name]]) for w in worlds], rows_stat(average_precision)))
-    stats = dict(zip(keys, bootstraps(jobs, settings), strict=True))
+    # Every detector's statistics share one job per kind (same units, so the same resamples).
+    hits = [np.column_stack([detected[name][i] for name in DETECTORS]).astype(float) for i in range(len(worlds))]
+    flags = [np.column_stack([w.y, *(w.flags[name].astype(float) for name in DETECTORS)]) for w in worlds]
+    jobs: list[Job] = [(hits, column_means), (flags, EntryMetrics())]
+    jobs += [
+        ([np.column_stack([w.y, score_ranks(w.scores[name])]) for w in worlds], AveragePrecisions()) for name in SCORED
+    ]
+    recall, entry, *ranking = bootstraps(jobs, settings)
+    pr_auc = {name: stats[0] for name, stats in zip(SCORED, ranking, strict=True)}
     rows = []
-    for name in DETECTORS:
-        rec = stats[(name, "recall")]
+    for d, name in enumerate(DETECTORS):
+        rec = recall[d]
         row: dict[str, Any] = {
             "detector": name,
             "violation_recall": rec["mean"],
@@ -165,12 +220,12 @@ def detection_table(worlds: list[EvalWorld], settings: Settings) -> tuple[pd.Dat
             "recall_ci_high": rec["ci_high"],
             "recall_replicate_sd": rec["replicate_sd"],
         }
-        for label, _ in ENTRY_METRICS:
-            stat = stats[(name, label)]
+        for m, (label, _) in enumerate(ENTRY_METRICS):
+            stat = entry[d * len(ENTRY_METRICS) + m]
             row[label], row[f"{label}_ci_low"], row[f"{label}_ci_high"] = stat["mean"], stat["ci_low"], stat["ci_high"]
         row["flagged_per_replicate"] = float(np.mean([w.flags[name].sum() for w in worlds]))
         if name in SCORED:
-            ap = stats[(name, "pr_auc")]
+            ap = pr_auc[name]
             row["pr_auc"], row["pr_auc_ci_low"], row["pr_auc_ci_high"] = ap["mean"], ap["ci_low"], ap["ci_high"]
             row["roc_auc"] = float(np.mean([metrics.ranking(w.y, w.scores[name])["roc_auc"] for w in worlds]))
         rows.append(row)
@@ -189,26 +244,22 @@ def per_type(
             strict=False,
         )
     )
-    jobs: list[Job] = [
-        (
-            [
-                hits[(w.log["violation_type"] == vtype).to_numpy()].astype(float)
-                for w, hits in zip(worlds, detected[name], strict=True)
-            ],
-            np.mean,
-        )
-        for vtype in types
-        for name in names
-    ]
-    stats = iter(bootstraps(jobs, settings))
+    jobs: list[Job] = []
     for vtype in types:
+        masks = [(w.log["violation_type"] == vtype).to_numpy() for w in worlds]
+        jobs.append(
+            (
+                [np.column_stack([detected[name][i][m] for name in names]).astype(float) for i, m in enumerate(masks)],
+                column_means,
+            )
+        )
+    for vtype, stats in zip(types, bootstraps(jobs, settings), strict=True):
         row: dict[str, Any] = {
             "violation_type": vtype,
             "target_layer": layer_of[vtype],
             "instances": int(sum((w.log["violation_type"] == vtype).sum() for w in worlds)),
         }
-        for name in names:
-            stat = next(stats)
+        for name, stat in zip(names, stats, strict=True):
             row[name] = stat["mean"]
             if name == "framework":
                 row["framework_ci_low"], row["framework_ci_high"] = stat["ci_low"], stat["ci_high"]
@@ -232,11 +283,10 @@ def by_group(worlds: list[EvalWorld], column: str, settings: Settings) -> pd.Dat
         ]
         for value in values
     }
-    jobs: list[Job] = [(groups[v], rows_stat(fn)) for v in values for fn in (entry_recall, entry_precision)]
-    stats = iter(bootstraps(jobs, settings))
-    for value in values:
+    jobs: list[Job] = [(groups[v], EntryMetrics()) for v in values]
+    for value, stats in zip(values, bootstraps(jobs, settings), strict=True):
         pairs = groups[value]
-        rec, pre = next(stats), next(stats)
+        pre, rec = stats[0], stats[1]
         rows.append(
             {
                 column: value,

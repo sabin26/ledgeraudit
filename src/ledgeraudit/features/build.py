@@ -178,7 +178,8 @@ def entry_features(
         f = f.merge(flag_features(findings), on="entry_id", how="left")
         flag_cols = [c for c in f.columns if c.startswith(FLAG_PREFIX)]
         f[flag_cols] = f[flag_cols].fillna(0.0)
-    return f.set_index("entry_id")
+    # copy() consolidates the column blocks, so that callers can add columns without a fragmented frame.
+    return f.set_index("entry_id").copy()
 
 
 def _invoice_features(world: Tables, ref: FeatureReference) -> pd.DataFrame:

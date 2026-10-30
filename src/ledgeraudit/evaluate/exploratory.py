@@ -23,7 +23,7 @@ import pandas as pd
 from ledgeraudit.baseline_sampling import sampling
 from ledgeraudit.evaluate import metrics
 from ledgeraudit.evaluate.detectors import EvalWorld, any_flag, decision_rules, recall_at_k, violation_detected
-from ledgeraudit.evaluate.run import Settings, entry_fbeta, entry_precision, entry_recall, fp_per_1000, rows_stat
+from ledgeraudit.evaluate.run import ENTRY_METRICS, EntryMetrics, Settings, entry_precision, fp_per_1000
 from ledgeraudit.features.build import FLAG_PREFIX
 from ledgeraudit.inject.catalogue import SUBTLE
 from ledgeraudit.models import train as train_mod
@@ -161,28 +161,28 @@ def je_testing_comparison(
 def checkpoint_day_sensitivity(worlds: list[EvalWorld], settings: Settings) -> pd.DataFrame:
     """Entry-level metrics when each flagged checkpoint day (L2-AT-02) counts as flagging every entry in it
     (pre-registered sensitivity, docs/analysis_plan.md §3), against the main analysis where it flags none."""
+    cases = [
+        (name, counting, with_days)
+        for name in ("L2", "L1+L2", "framework")
+        for counting, with_days in (("checkpoint days flag no entry (main)", False), ("days flag their entries", True))
+    ]
+    # Every case's flags beside the labels, so that one bootstrap gives every case's metrics on the same resamples.
+    units = []
+    for w in worlds:
+        in_days = w.frame.index.isin(list(w.segment_entries))
+        flags = [w.flags[name] | (in_days if with_days else False) for name, _, with_days in cases]
+        flags = [np.asarray(f, dtype=float) for f in flags]
+        units.append(np.column_stack([w.y, *flags]))
+    stats = metrics.replicate_bootstrap_many(units, EntryMetrics(), settings.resamples, settings.seed)
+    labels = [label for label, _ in ENTRY_METRICS]
     rows = []
-    for name in ("L2", "L1+L2", "framework"):
-        for counting, with_days in (("checkpoint days flag no entry (main)", False), ("days flag their entries", True)):
-            pairs = []
-            for w in worlds:
-                flagged = w.flags[name] | (w.frame.index.isin(list(w.segment_entries)) if with_days else False)
-                pairs.append(np.column_stack([w.y, np.asarray(flagged, dtype=float)]))
-            row: dict[str, Any] = {"detector": name, "counting": counting}
-            for label, fn in (
-                ("entry_precision", entry_precision),
-                ("entry_recall", entry_recall),
-                ("entry_f1", entry_fbeta(1.0)),
-                ("fp_per_1000_negatives", fp_per_1000),
-            ):
-                stat = metrics.replicate_bootstrap(pairs, rows_stat(fn), settings.resamples, settings.seed)
-                row[label], row[f"{label}_ci_low"], row[f"{label}_ci_high"] = (
-                    stat["mean"],
-                    stat["ci_low"],
-                    stat["ci_high"],
-                )
-            row["flagged_per_replicate"] = float(np.mean([p[:, 1].sum() for p in pairs]))
-            rows.append(row)
+    for c, (name, counting, _) in enumerate(cases):
+        row: dict[str, Any] = {"detector": name, "counting": counting}
+        for label in ("entry_precision", "entry_recall", "entry_f1", "fp_per_1000_negatives"):
+            stat = stats[c * len(labels) + labels.index(label)]
+            row[label], row[f"{label}_ci_low"], row[f"{label}_ci_high"] = stat["mean"], stat["ci_low"], stat["ci_high"]
+        row["flagged_per_replicate"] = float(np.mean([u[:, 1 + c].sum() for u in units]))
+        rows.append(row)
     return pd.DataFrame(rows)
 
 

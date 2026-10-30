@@ -14,6 +14,8 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
 
 TAG = b"ird-platform/audit-event/v1"
 ZERO_HASH = "0" * 64
@@ -35,6 +37,14 @@ TEXT_FIELDS = (
 _PACK = struct.Struct(">Q")
 _TAG_FIELD = _PACK.pack(len(TAG)) + TAG
 _PRIOR_LEN = _PACK.pack(32)
+# Payloads are built column-wise in chunks of this many events.
+_CHUNK = 1 << 16
+_UUID_DASHES = [8, 13, 18, 23]
+_UUID_HEX = [i for i in range(36) if i not in _UUID_DASHES]
+_HEX_VALUE = np.full(256, -1, dtype=np.int16)
+for _i, _c in enumerate("0123456789abcdef"):
+    _HEX_VALUE[ord(_c)] = _HEX_VALUE[ord(_c.upper())] = _i
+_STAMP = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$"
 
 
 def rfc3339(timestamp: str) -> str:
@@ -55,7 +65,87 @@ def _uuid(value: str) -> bytes:
 
 
 def payloads(events: pd.DataFrame) -> list[bytes]:
-    """The hashed bytes of each event that follow the prior hash (everything but sequence and prior)."""
+    """The hashed bytes of each event that follow the prior hash (everything but sequence and prior).
+
+    Built column-wise with Arrow and numpy; a chunk with a value outside the shapes that path handles (a UUID not in
+    canonical 8-4-4-4-12 form, a timestamp not in strict RFC 3339 UTC form, a missing value) is built by
+    `payloads_by_row`, which gives the same bytes."""
+    out: list[bytes] = []
+    for start in range(0, len(events), _CHUNK):
+        chunk = events.iloc[start : start + _CHUNK]
+        built = _payloads_by_column(chunk)
+        out.extend(built if built is not None else payloads_by_row(chunk))
+    return out
+
+
+def _text(values: pd.Series) -> pa.Array | None:
+    data = pa.array(values)
+    if isinstance(data, pa.ChunkedArray):
+        data = data.combine_chunks()
+    if not (pa.types.is_string(data.type) or pa.types.is_large_string(data.type)) or data.null_count:
+        return None
+    return data.cast(pa.large_binary())
+
+
+def _uuid_bytes(data: pa.Array) -> pa.Array | None:
+    """The 16 bytes of each canonical UUID text and nothing for an empty value; None if any value is neither."""
+    offsets = np.frombuffer(data.buffers()[1], dtype=np.int64)[data.offset : data.offset + len(data) + 1]
+    lengths = np.diff(offsets)
+    full = lengths == 36
+    if not (full | (lengths == 0)).all():
+        return None
+    raw = np.empty((0, 16), dtype=np.uint8)
+    if full.any():
+        text = np.frombuffer(data.buffers()[2], dtype=np.uint8)[offsets[:-1][full, None] + np.arange(36)]
+        nibbles = _HEX_VALUE[text[:, _UUID_HEX]]
+        if not (text[:, _UUID_DASHES] == ord("-")).all() or (nibbles < 0).any():
+            return None
+        raw = ((nibbles[:, 0::2] << 4) | nibbles[:, 1::2]).astype(np.uint8)
+    out_offsets = np.concatenate([[0], np.cumsum(np.where(full, 16, 0))]).astype(np.int64)
+    return pa.Array.from_buffers(
+        pa.large_binary(), len(data), [None, pa.py_buffer(out_offsets.tobytes()), pa.py_buffer(raw.tobytes())]
+    )
+
+
+def _stamps(data: pa.Array) -> pa.Array | None:
+    """`rfc3339` of every value; None unless every value is in strict RFC 3339 UTC form."""
+    text = data.cast(pa.large_string())
+    if not pc.all(pc.match_substring_regex(text, _STAMP)).as_py():
+        return None
+    trimmed = pc.replace_substring_regex(text, r"^(.*)\.([0-9]*?)0*Z$", r"\1.\2Z")
+    return pc.replace_substring_regex(trimmed, r"\.Z$", "Z").cast(pa.large_binary())
+
+
+def _length_prefixed(data: pa.Array) -> list[pa.Array]:
+    """`_field` of every value: its 8-byte big-endian length, then the value."""
+    lengths = pc.binary_length(data).to_numpy().astype(">u8")
+    offsets = np.arange(0, 8 * len(data) + 1, 8, dtype=np.int64)
+    prefix = pa.Array.from_buffers(
+        pa.large_binary(), len(data), [None, pa.py_buffer(offsets.tobytes()), pa.py_buffer(lengths.tobytes())]
+    )
+    return [prefix, data]
+
+
+def _payloads_by_column(events: pd.DataFrame) -> list[bytes] | None:
+    if events.empty:
+        return []
+    parts: list[pa.Array] = []
+    for column in (*UUID_FIELDS_A, "service_principal", *UUID_FIELDS_B, *TEXT_FIELDS):
+        data = _text(events[column])
+        if data is not None and column in UUID_FIELDS_A + UUID_FIELDS_B:
+            data = _uuid_bytes(data)
+        elif data is not None and column == "entered_at_utc":
+            data = _stamps(data)
+        if data is None:
+            return None
+        parts.extend(_length_prefixed(data))
+    joined = pc.binary_join_element_wise(*parts, pa.scalar(b"", type=pa.large_binary()))
+    payload: list[bytes] = joined.to_pylist()
+    return payload
+
+
+def payloads_by_row(events: pd.DataFrame) -> list[bytes]:
+    """`payloads`, one event at a time in Python (the reference implementation)."""
     cols_a = [events[c].tolist() for c in UUID_FIELDS_A]
     principal = events["service_principal"].tolist()
     cols_b = [events[c].tolist() for c in UUID_FIELDS_B]
