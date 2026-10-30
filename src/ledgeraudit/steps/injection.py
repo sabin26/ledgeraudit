@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ import pandas as pd
 
 from ledgeraudit.context import Context
 from ledgeraudit.inject.base import TrainModel
-from ledgeraudit.inject.pipeline import WorldSpec, world_specs, write_log
+from ledgeraudit.inject.pipeline import WorldSpec, world_specs
 from ledgeraudit.layer2.analytics import Reference
 from ledgeraudit.parallel import Pool
 from ledgeraudit.paths import worlds_dir
@@ -116,7 +117,15 @@ def inject(ctx: Context) -> None:
             timings.append(timing)
             distinguish_rows += rows
     injection_log = pd.concat(logs, ignore_index=True)
-    write_log(injection_log, ctx.outputs / "injection", "injection_log")
+    out = ctx.outputs / "injection"
+    out.mkdir(parents=True, exist_ok=True)
+    flat = injection_log.copy()
+    flat["parameters"] = flat["parameters"].map(lambda p: json.dumps(p, sort_keys=True, default=str))
+    flat.to_parquet(out / "injection_log.parquet", index=False)
+    csv = flat.copy()
+    for col in ("expected_rules", "entries", "documents", "lines", "movements", "payments", "audit_events"):
+        csv[col] = csv[col].map(lambda v: json.dumps(list(v)))
+    csv.to_csv(out / "injection_log.csv", index=False)
     catalogue = pd.DataFrame(
         [
             {

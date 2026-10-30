@@ -545,20 +545,3 @@ threshold or metric; analyses added after the test evaluation are labelled explo
   own seed, so the schedule cannot change a result. Checked: outputs identical, apart from runtimes and run ids, to
   the run before the change and between two runs (`make reproduce-check`). `make all` took 13 minutes with
   `n_jobs: 4`, against 40 before (inject 168 s against 603 s, evaluate 446 s against 1,584 s).
-
-### D-64 Blind-injection harness
-- **Decision.** The blind-injection test (`docs/blind_test_protocol.md`) is implemented before any blind type
-  exists, so its analysis is fixed in advance: the step `blind` (part of `make all`, a no-op while
-  `inject/catalogue.py` `BLIND` is empty) injects the blind types alone, at the main rate, into 10 new test-split
-  worlds with their own seeds, scores them with the bundle of the same run, and writes `blind_test_recall` and
-  `blind_test_drivers`, the blind injection log and `blind.json`; the results summary reports it or states that
-  it has not run. `make blind-check` lets the designer see what each injector did without any detection. Blind
-  codes (`Bxx`) are never in the main catalogue, so the main analysis cannot change.
-- **Alternatives.** Blind types designed by the author: not blind, so not done. Mixing blind types into the main catalogue's worlds: it
-  would change the pre-registered worlds and dilute each blind type to a few instances per replicate.
-- **Evidence.** `tests/test_blind.py`. End-to-end check (not committed): the 30 main types registered as blind
-  stand-ins and run through the step on 3 replicates gave framework recall 0.945 overall (main analysis 0.940),
-  1.000 on every rule-targeted type, and on the subtle types V24 0.905 (0.857), V25 0.000 (0.000), V26 1.000
-  (0.914), V27 1.000 (1.000), V28 1.000 (0.986), V29 0.571 (0.557) and V30 0.857 (0.871); framework entry
-  precision 0.843 (0.848). Rule-targeted types agree exactly; subtle types differ by at most 0.086 (V26), on 21
-  instances per type against 70.

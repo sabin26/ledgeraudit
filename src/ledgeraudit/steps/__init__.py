@@ -25,17 +25,9 @@ def explain(ctx: Context) -> None:
     run(ctx)
 
 
-def blind(ctx: Context) -> None:
-    """The blind-injection test (docs/blind_test_protocol.md); does nothing until blind types are registered."""
-    from ledgeraudit.evaluate.blind import run
-
-    run(ctx)
-
-
 __all__ = [
     "analytics",
     "baseline",
-    "blind",
     "eda",
     "evaluate",
     "explain",

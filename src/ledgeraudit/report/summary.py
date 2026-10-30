@@ -26,11 +26,8 @@ def run_provenance(outputs: Path, runs: dict[str, str]) -> pd.DataFrame:
     """Commit and uncommitted-changes status of the run behind each output. Fails when the outputs come from
     different commits, or from more than one run while any of them had uncommitted changes (its code is then
     unknown), so the summary never mixes code versions."""
-    rows: list[dict[str, object]] = []
+    rows = []
     for output, run_id in runs.items():
-        if run_id == "not run":
-            rows.append({"output": output, "run_id": run_id, "commit": "n/a", "uncommitted_changes": "n/a"})
-            continue
         record = outputs / "runs" / run_id / "run.json"
         git = json.loads(record.read_text(encoding="utf-8")).get("git", {}) if record.exists() else {}
         rows.append(
@@ -52,19 +49,7 @@ def run_provenance(outputs: Path, runs: dict[str, str]) -> pd.DataFrame:
     return table
 
 
-STEPS = (
-    "baseline",
-    "eda",
-    "rules",
-    "analytics",
-    "inject",
-    "features",
-    "train",
-    "evaluate",
-    "explain",
-    "blind",
-    "tableau",
-)
+STEPS = ("baseline", "eda", "rules", "analytics", "inject", "features", "train", "evaluate", "explain", "tableau")
 
 
 def step_timings(outputs: Path, current: dict[str, float]) -> dict[str, float]:
@@ -160,29 +145,6 @@ def _exploratory(t: Path, table: Any) -> list[str]:
     return lines
 
 
-def _blind(t: Path, table: Any) -> list[str]:
-    """The blind-injection test, or the statement that it has not run (docs/blind_test_protocol.md)."""
-    lines = ["## Blind-injection test", ""]
-    if not (t / "blind_test_recall.csv").exists():
-        return [
-            *lines,
-            "Not run: it needs violation types designed by someone who has not seen the rules, the analytics or the "
-            "features (`docs/blind_test_protocol.md`). Until it runs, every recall above is on violation types "
-            "designed by the author of the rules, analytics and features.",
-            "",
-        ]
-    return [
-        *lines,
-        "Violation types designed by someone who had not seen the rules, the analytics or the features (descriptions "
-        "in `docs/blind_test_protocol.md`), injected into fresh test replicates and checked by the frozen framework.",
-        "",
-        _md(table("blind_test_recall")),
-        "",
-        _source("outputs/tables/blind_test_recall.csv", "outputs/tables/blind_test_drivers.csv"),
-        "",
-    ]
-
-
 def build(outputs: Path, timings: dict[str, float]) -> str:
     t = outputs / "tables"
 
@@ -191,17 +153,7 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
 
     runs = {
         step: latest_run(outputs, step)
-        for step in (
-            "baseline",
-            "eda",
-            "layer1_natural",
-            "layer2_natural",
-            "inject",
-            "train",
-            "evaluate",
-            "explain",
-            "blind",
-        )
+        for step in ("baseline", "eda", "layer1_natural", "layer2_natural", "inject", "train", "evaluate", "explain")
     }
     ev = _metrics(outputs, "evaluate")
     main = table("main_metrics").set_index("detector")
@@ -467,7 +419,6 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
     ]
 
     lines += _exploratory(t, table)
-    lines += _blind(t, table)
 
     # Leakage check
     lines += [

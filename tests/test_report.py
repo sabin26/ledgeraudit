@@ -129,8 +129,7 @@ def test_run_provenance_refuses_mixed_code_versions(tmp_path: Path) -> None:
     _run(tmp_path, "20260103T000000Z_b", ("explain",), "b", False)
     same = {"inject": "20260101T000000Z_a", "evaluate": "20260102T000000Z_a", "explain": "not run"}
     table = summary.run_provenance(tmp_path, same)
-    assert table["commit"].tolist() == ["a", "a", "n/a"]
-    assert table["uncommitted_changes"].tolist() == [False, False, "n/a"]
+    assert table["commit"].tolist() == ["a", "a", "unknown"]
     with pytest.raises(summary.MixedRunsError, match="different commits"):
         summary.run_provenance(tmp_path, {**same, "explain": "20260103T000000Z_b"})
     _run(tmp_path, "20260104T000000Z_a", ("explain",), "a", True)
