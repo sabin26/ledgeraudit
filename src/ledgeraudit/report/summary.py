@@ -26,8 +26,11 @@ def run_provenance(outputs: Path, runs: dict[str, str]) -> pd.DataFrame:
     """Commit and uncommitted-changes status of the run behind each output. Fails when the outputs come from
     different commits, or from more than one run while any of them had uncommitted changes (its code is then
     unknown), so the summary never mixes code versions."""
-    rows = []
+    rows: list[dict[str, object]] = []
     for output, run_id in runs.items():
+        if run_id == "not run":
+            rows.append({"output": output, "run_id": run_id, "commit": "n/a", "uncommitted_changes": "n/a"})
+            continue
         record = outputs / "runs" / run_id / "run.json"
         git = json.loads(record.read_text(encoding="utf-8")).get("git", {}) if record.exists() else {}
         rows.append(
