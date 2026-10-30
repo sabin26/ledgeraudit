@@ -225,3 +225,23 @@ hyperparameters and calibration method and choose tau on the validation world.
    transparent (a calibrated probability with an interval only; rules and probability without SHAP). This
    isolates what sources and SHAP add.
 
+9. **Alternatives to the design** (`alternatives` step; added on 2026-10-30 after supervisor feedback, with the
+   test results known). They test whether the pre-registered choices were adequate, not whether H1 holds; no
+   verdict, model, tau or reported number above changes. Every alternative is selected, calibrated and thresholded
+   on train and validation exactly as the pre-registered models were (`docs/decisions.md` D-66 to D-71), and the
+   test replicates are used once, for the comparison tables:
+   - hyperparameter search: random search, a genetic algorithm and Bayesian optimisation over a continuous
+     7-parameter box, 32 proposals each, against the 16-point grid, for the ledger-only and the integrated
+     XGBoost (`search_history`, `search_comparison`);
+   - other Layer 3 families on ledger features: a genetic fuzzy system (a fuzzy rule base whose membership
+     functions, rules and weights a genetic algorithm learns) and Gaussian naive Bayes, a Bayesian network of
+     fixed structure (`alternatives_validation`, `alternatives_test`, `fuzzy_rule_base`);
+   - uncertainty: conformal outlier p-values with false-positive-rate and Benjamini-Hochberg false-discovery-rate
+     control, label-conditional conformal prediction sets (`conformal_outlier`, `conformal_prediction_sets`), and
+     fuzzy linguistic grades of the calibrated probability (`linguistic_grades`);
+   - the sizes of the search spaces behind the choices (`search_space_complexity`; exact counts, no data).
+
+   The judgement that would favour an alternative was fixed here before any alternative's test result was read:
+   a higher validation average precision than the
+   pre-registered model of the same inputs, and at the framework level, a higher recall on the violations
+   Layers 1 + 2 miss without more clean-world false positives.
