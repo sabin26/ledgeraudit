@@ -11,10 +11,20 @@ import pytest
 from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 
+from ledgeraudit.calendar import npt_date
 from ledgeraudit.inject.base import Plan, fit_train_model, numbers_by_entry
 from ledgeraudit.inject.carriers import build_pools
 from ledgeraudit.inject.catalogue import CATALOGUE, CODES, ViolationType
-from ledgeraudit.inject.ops import SERIES_RE, World, allocate_vat, insert_entry, seal, series_numbers, shift_series
+from ledgeraudit.inject.ops import (
+    SERIES_RE,
+    MatchedSlots,
+    World,
+    allocate_vat,
+    insert_entry,
+    seal,
+    series_numbers,
+    shift_series,
+)
 from ledgeraudit.inject.pipeline import WorldSpec, entry_labels, injection_frame, type_counts
 from ledgeraudit.inject.rechain import rechain_from
 from ledgeraudit.layer1.base import LedgerView
@@ -50,7 +60,9 @@ def fired(world: Tables, anchors: pd.DataFrame, ref: object) -> set[str]:
     return (set(f1["rule_id"]) | set(f2["rule_id"])) & DECISION
 
 
-def apply(vtype: ViolationType, base: Tables, rng_seed: int) -> tuple[World, pd.DataFrame, list[dict[str, object]]]:
+def apply(
+    vtype: ViolationType, base: Tables, rng_seed: int, matched: bool = False
+) -> tuple[World, pd.DataFrame, list[dict[str, object]]]:
     entries = set(base["journal_entries"]["entry_id"])
     je = base["journal_entries"]
     plan = Plan(
@@ -65,6 +77,9 @@ def apply(vtype: ViolationType, base: Tables, rng_seed: int) -> tuple[World, pd.
     )
     rng = np.random.default_rng(rng_seed)
     world = World(dict(base))
+    if matched:
+        after_all = je["business_date_ad"].max() + pd.Timedelta(days=1)
+        world.slots = MatchedSlots.from_ledger(je, after_all, np.random.default_rng(rng_seed + 1))
     if vtype.phase == "contemporaneous":
         world, recs = vtype.injector(world, rng, plan)
         world = seal(world)
@@ -98,6 +113,25 @@ def test_injection_fires_only_its_detectors(vtype: ViolationType, seed: int, rng
     touched = set(recs[0]["entries"])  # type: ignore[arg-type]
     known = set(world["journal_entries"]["entry_id"])
     assert touched and touched <= known
+
+
+@pytest.mark.parametrize("vtype", CATALOGUE, ids=[f"{v.code}-{v.phase}" for v in CATALOGUE])
+@settings(max_examples=2, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(seed=st.integers(0, 2), rng_seed=st.integers(0, 10_000))
+def test_matched_slots_keep_detectors_and_business_day(vtype: ViolationType, seed: int, rng_seed: int) -> None:
+    """The exploratory matched slot rule (D-75) changes where new entries sit, not what fires, and keeps each new
+    entry on its business day and in time order."""
+    base = fixture(seed)
+    ref = build_reference(LedgerView(base), set(base["journal_entries"]["entry_id"]), REG)
+    before = fired(base, checkpoints(base["audit_events"]), ref)
+    world, anchors, recs = apply(vtype, base, rng_seed, matched=True)
+    assume(len(recs) > 0)
+    after = fired(world, anchors, ref) - before
+    assert after <= set(vtype.expected_rules), (vtype.code, after)
+    je = world["journal_entries"].sort_values("voucher_seq")
+    new = je[je["entry_id"].isin(world.pending.new_entries)]
+    assert (npt_date(new["entered_at_utc"]) == new["business_date_ad"]).all()
+    assert (je["entered_at_utc"].cummax() - je["entered_at_utc"]).dt.total_seconds().max() < 60
 
 
 def test_every_type_is_catalogued_with_a_rule_and_layer() -> None:

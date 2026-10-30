@@ -706,3 +706,26 @@ threshold or metric; analyses added after the test evaluation are labelled explo
 - **Future work.** Draw the new entry's gaps from the recorded gap distribution and shift the later vouchers,
   instead of splitting one gap.
 
+### D-75 Exploratory check: new entries matched to recorded gaps
+- **Question.** Does the slot rule's timing (D-74) change any result, and does a better rule remove it?
+- **Correction to D-74.** One channel does reach a feature. When the template is the day's last voucher, the
+  pre-registered rule can place the new entry past midnight (Nepal time), so its `entry_lag_days` is 1; recorded
+  entries have a non-zero lag only when deliberately back-dated. This happened to 4 of 528 new entries on the
+  first ledger and 3 of 543 on the second over the ten test replicates (V21, V22, V23, V28).
+- **Check.** The matched rule (`inject.ops.MatchedSlots`): a new entry takes the previous and next gaps of a
+  recorded entry of its kind from the months before the split, goes into the recorded gap of its business day
+  closest in log length to their sum, anchored on the shorter side, and stays on its business day. Its draws come
+  from its own generator, so every injector draw, and so every injection, is that of the main worlds. The ten test
+  replicates of both ledgers are rebuilt with it and scored by the frozen framework (`replicate` step,
+  `slot_check`). The default stays the pre-registered rule; with it every world is unchanged.
+- **Result.** Framework and subtle-type recall are identical under both rules on both ledgers (difference 0.000);
+  the lagged new entries go from 4 and 3 to 0. On the second ledger the distinguishability delta for new entries
+  drops from 0.027 (CI 0.003-0.055) to 0.002 (CI -0.035 to 0.024). On the first ledger it rises from -0.006 to
+  0.043 (CI -0.008 to 0.104): new entries now sit farther from their neighbours, because that ledger's recording
+  pace roughly doubled from BS month 11 (`slot_check_pace`: median invoice gap 0.29-0.47 s in months 4-10,
+  0.13-0.16 s from month 11), consistent with the performance work on the system while it traded. The second
+  ledger, built from one commit, keeps one pace (0.13-0.14 s).
+- **Decision.** Report the check; keep the pre-registered rule and results. The rule is not tuned further on these
+  results (for example by drawing from later months), which would fit an exploratory check to its outcome.
+- **Implication for future work.** Draw the gaps from the same month (or the same day) as the insertion point.
+

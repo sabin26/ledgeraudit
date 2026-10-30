@@ -283,6 +283,7 @@ def _replication(t: Path, table: Any) -> list[str]:
 
     comp = table("replication_comparison")
     gaps = table("replication_neighbour_gaps")
+    slots = table("slot_check")
     view = comp[["measure"]].copy()
     for column, value, prefix in (
         ("first ledger", "first_ledger", "first"),
@@ -350,6 +351,44 @@ def _replication(t: Path, table: Any) -> list[str]:
         _md(gaps[(gaps["auc_new_vs_recorded"] < 0.3) | (gaps["auc_new_vs_recorded"] > 0.7)], 3),
         "",
         _source("outputs/tables/replication_distinguishability.csv", "outputs/tables/replication_neighbour_gaps.csv"),
+        "",
+        "- Slot-rule check (D-75): the ten test replicates of each ledger rebuilt with new entries matched to recorded "
+        "gaps, the same injector draws, scored by the frozen framework:",
+        "",
+        _md(
+            slots[
+                [
+                    "ledger",
+                    "slot_rule",
+                    "framework_recall",
+                    "subtle_recall",
+                    "new_entries",
+                    "new_entries_entered_next_day",
+                    "distinguish_delta_auc",
+                    "distinguish_delta_ci_low",
+                    "distinguish_delta_ci_high",
+                ]
+            ],
+            3,
+        ),
+        "",
+        _md(
+            slots.loc[
+                slots["slot_rule"] != slots["slot_rule"].iloc[0],
+                [
+                    "ledger",
+                    "framework_recall_difference",
+                    "framework_recall_difference_ci_low",
+                    "framework_recall_difference_ci_high",
+                    "subtle_recall_difference",
+                    "subtle_recall_difference_ci_low",
+                    "subtle_recall_difference_ci_high",
+                ],
+            ],
+            3,
+        ),
+        "",
+        _source("outputs/tables/slot_check.csv", "outputs/tables/slot_check_gaps.csv"),
         "",
     ]
 

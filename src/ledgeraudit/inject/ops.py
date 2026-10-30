@@ -32,9 +32,13 @@ class Pending:
 
 
 class World(dict[str, pd.DataFrame]):
-    def __init__(self, tables: dict[str, pd.DataFrame], pending: Pending | None = None) -> None:
+    def __init__(
+        self, tables: dict[str, pd.DataFrame], pending: Pending | None = None, slots: MatchedSlots | None = None
+    ) -> None:
         super().__init__(tables)
         self.pending = pending or Pending()
+        # None: the pre-registered slot rule (D-29). Set only by the exploratory slot check (D-75).
+        self.slots = slots
 
     def copy(self) -> World:
         return World(
@@ -44,6 +48,7 @@ class World(dict[str, pd.DataFrame]):
                 set(self.pending.dirty_event_ids),
                 dict(self.pending.new_entries),
             ),
+            self.slots,
         )
 
 
@@ -73,9 +78,25 @@ def uuid_ms(value: str) -> int:
     return int(value.replace("-", "")[:12], 16)
 
 
-def slot_after(world: World, rng: np.random.Generator, template_entry: str) -> tuple[pd.Timestamp, str]:
+def slot_after(
+    world: World,
+    rng: np.random.Generator,
+    template_entry: str,
+    kind: str | None = None,
+    reuse: pd.Timestamp | None = None,
+) -> tuple[pd.Timestamp, str]:
     """An entry time and entry id between a template voucher and the next one, interpolating both the
-    timestamp and the UUID's millisecond prefix, so that a new entry looks like its neighbours."""
+    timestamp and the UUID's millisecond prefix, so that a new entry looks like its neighbours. Under the
+    exploratory matched rule (`world.slots`, D-75) the same draws are taken from `rng` and then replaced by the
+    matched placement of a `kind` entry; `reuse` keeps the placement already returned for that moment."""
+    moment, entry_id = _split_slot(world, rng, template_entry)
+    if world.slots is None:
+        return moment, entry_id
+    return world.slots.place(world, template_entry, kind, reuse, (moment, entry_id))
+
+
+def _split_slot(world: World, rng: np.random.Generator, template_entry: str) -> tuple[pd.Timestamp, str]:
+    """The pre-registered rule (D-29): a point at 20-80 % of the gap after the template voucher."""
     je = world["journal_entries"]
     template = je.loc[je["entry_id"] == template_entry].iloc[0]
     later = je[je["voucher_seq"] > template["voucher_seq"]]
@@ -90,6 +111,99 @@ def slot_after(world: World, rng: np.random.Generator, template_entry: str) -> t
             return start + pd.Timedelta(microseconds=max(micros, 1)), uuid_at(rng, ms)
     gap = float(rng.uniform(0.05, 0.25))
     return start + pd.Timedelta(microseconds=int(gap * 1_000_000)), uuid_at(rng, start_ms + int(gap * 1000))
+
+
+@dataclass
+class MatchedSlots:
+    """Exploratory slot rule (D-75). A new entry takes the gaps to its previous and next voucher of a recorded entry
+    of its document kind, drawn from the months before the split, and goes into the recorded gap of its business
+    day closest in length to their sum, anchored on the side of the shorter one. It stays on its business day
+    (Nepal time). Draws come from its own generator, so the injectors' own draws are those of the pre-registered
+    rule."""
+
+    rng: np.random.Generator
+    # document kind -> rows of (previous gap s, next gap s, previous gap ms, next gap ms)
+    gaps: dict[str, np.ndarray]
+    last: tuple[pd.Timestamp, str, str] | None = None  # moment, entry id, entry it follows
+
+    @classmethod
+    def from_ledger(cls, je: pd.DataFrame, before: pd.Timestamp, rng: np.random.Generator) -> MatchedSlots:
+        ordered = je.sort_values("voucher_seq", kind="stable").reset_index(drop=True)
+        t = ordered["entered_at_utc"]
+        ms = pd.Series([float(uuid_ms(str(e))) for e in ordered["entry_id"]])
+        gaps = pd.DataFrame(
+            {
+                "prev_s": t.diff().dt.total_seconds(),
+                "next_s": -t.diff(-1).dt.total_seconds(),
+                "prev_ms": ms.diff(),
+                "next_ms": -ms.diff(-1),
+            }
+        )
+        keep = (ordered["business_date_ad"] < before) & ~ordered["harness_burst_day"] & (gaps > 0).all(axis=1)
+        return cls(rng, {k: g.to_numpy() for k, g in gaps[keep].groupby(ordered.loc[keep, "document_kind"])})
+
+    def place(
+        self,
+        world: World,
+        template_entry: str,
+        kind: str | None,
+        reuse: pd.Timestamp | None,
+        fallback: tuple[pd.Timestamp, str],
+    ) -> tuple[pd.Timestamp, str]:
+        if reuse is not None and self.last is not None and self.last[0] == reuse:
+            return self.last[0], self.last[1]
+        je = world["journal_entries"].sort_values("voucher_seq", kind="stable").reset_index(drop=True)
+        template = je.loc[je["entry_id"] == template_entry].iloc[0]
+        day = pd.Timestamp(template["business_date_ad"]).normalize()
+        pool = self.gaps.get(kind or str(template["document_kind"]))
+        on_day = np.flatnonzero((je["business_date_ad"] == day).to_numpy())
+        self.last = (fallback[0], fallback[1], template_entry)
+        if pool is None or not len(on_day):
+            return self._on_day(je, template, day, fallback)
+        # Candidate gaps: between consecutive vouchers, from the one before the day's first to its last.
+        a = np.arange(max(on_day[0] - 1, 0), min(on_day[-1], len(je) - 2) + 1)
+        t = je["entered_at_utc"]
+        t_a, t_b = t.iloc[a].reset_index(drop=True), t.iloc[a + 1].reset_index(drop=True)
+        ids = je["entry_id"].astype("str").to_numpy()
+        ms_a = np.array([uuid_ms(i) for i in ids[a]], dtype="float64")
+        ms_b = np.array([uuid_ms(i) for i in ids[a + 1]], dtype="float64")
+        span = (t_b - t_a).dt.total_seconds().to_numpy()
+        for _ in range(20):
+            d1, d2, m1, m2 = pool[int(self.rng.integers(0, len(pool)))]
+            if d1 <= d2:
+                moment, ms = t_a + pd.to_timedelta(d1, unit="s"), ms_a + m1
+            else:
+                moment, ms = t_b - pd.to_timedelta(d2, unit="s"), ms_b - m2
+            valid = (
+                (moment > t_a).to_numpy()
+                & (moment < t_b).to_numpy()
+                & (ms > ms_a)
+                & (ms < ms_b)
+                & ((moment.dt.tz_convert(None) + NPT_OFFSET).dt.normalize() == day).to_numpy()
+            )
+            if valid.any():
+                cost = np.where(valid, np.abs(np.log(np.maximum(span, 1e-9)) - np.log(d1 + d2)), np.inf)
+                best = int(np.argmin(cost))
+                chosen = moment.iloc[best].floor("us")
+                self.last = (chosen, uuid_at(self.rng, int(ms[best])), str(ids[a[best]]))
+                return self.last[0], self.last[1]
+        return self._on_day(je, template, day, fallback)
+
+    def _on_day(
+        self, je: pd.DataFrame, template: pd.Series, day: pd.Timestamp, fallback: tuple[pd.Timestamp, str]
+    ) -> tuple[pd.Timestamp, str]:
+        """No recorded gap fits: the pre-registered placement, or, when that falls past midnight (Nepal time),
+        halfway between the template voucher and the earlier of the next voucher and the end of the day."""
+        if (fallback[0].tz_convert(None) + NPT_OFFSET).normalize() == day:
+            return fallback
+        start = pd.Timestamp(template["entered_at_utc"])
+        later = je[je["voucher_seq"] > template["voucher_seq"]]
+        day_end = (day + pd.Timedelta(days=1) - NPT_OFFSET - pd.Timedelta(milliseconds=1)).tz_localize("UTC")
+        end = min(pd.Timestamp(later["entered_at_utc"].iloc[0]), day_end) if len(later) else day_end
+        moment = (start + (end - start) / 2).floor("us")
+        ms = uuid_ms(str(template["entry_id"])) + max(1, int((moment - start).total_seconds() * 1000))
+        self.last = (moment, uuid_at(self.rng, ms), str(template["entry_id"]))
+        return self.last[0], self.last[1]
 
 
 def hex_digest(rng: np.random.Generator) -> str:
@@ -435,10 +549,12 @@ def insert_entry(
 ) -> str:
     """A new journal entry placed in posting order just after a template entry of the same day."""
     template = entry_row(world, template_entry)
-    slot_time, entry_id = slot_after(world, rng, template_entry)
+    slot_time, entry_id = slot_after(world, rng, template_entry, kind, entered_at)
     moment = entered_at if entered_at is not None else slot_time
     je = world["journal_entries"]
     seq = int(template["voucher_seq"]) + 1
+    if world.slots is not None and world.slots.last is not None:
+        seq = int(entry_row(world, world.slots.last[2])["voucher_seq"]) + 1
     je = set_where(je, je["voucher_seq"] >= seq, voucher_seq=je.loc[je["voucher_seq"] >= seq, "voucher_seq"] + 1)
     cal = world["calendar"].set_index("ad_date")
     day = pd.Timestamp(business_date).normalize()

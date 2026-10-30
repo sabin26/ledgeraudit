@@ -20,6 +20,7 @@ from ledgeraudit.clean import burst_days
 from ledgeraudit.config import derive_seed, with_overrides
 from ledgeraudit.context import Context
 from ledgeraudit.evaluate import exploratory as ex
+from ledgeraudit.evaluate import slot_check
 from ledgeraudit.evaluate.detectors import EvalWorld, violation_detected
 from ledgeraudit.evaluate.errors import clean_burden
 from ledgeraudit.evaluate.loading import load_clean_world, load_test_worlds
@@ -191,7 +192,11 @@ def neighbour_gaps(c: Context, ledger: str, min_new: int = 5) -> pd.DataFrame:
     vocabulary = set(lines.loc[lines["entry_id"].isin(c.train_entries), "description"])
     feats = artefact_features(tables, set(split.loc[split["split"] == "test", "entry_id"]) | new, vocabulary)
     feats = feats[~feats["entry_id"].isin(changed)]
-    feats["new"] = feats["entry_id"].isin(new)
+    return gap_rows(feats.assign(new=feats["entry_id"].isin(new)), ledger, min_new)
+
+
+def gap_rows(feats: pd.DataFrame, ledger: str, min_new: int = 5) -> pd.DataFrame:
+    """Per document kind with at least `min_new` new entries (column `new`), each neighbour-gap column."""
     rows = []
     for kind, group in feats.groupby("document_kind"):
         if group["new"].sum() < min_new:
@@ -283,6 +288,45 @@ def run(ctx: Context) -> None:
         "replication_neighbour_gaps",
         LABEL + "distance of new injected entries to their neighbouring vouchers against recorded entries of the "
         "same kind, test replicate 1 of each ledger (ROC-AUC of the column alone; below 0.5 = closer)",
+        digits=3,
+    )
+    first_distinguish = pd.read_csv(out / "distinguishability.csv")
+    pre = {
+        name: frame[(frame["world"] == "test-r01") & (frame["comparison"] == "new injected entries only")]
+        .iloc[0]
+        .to_dict()
+        for name, frame in zip(LEDGERS, (first_distinguish, pd.DataFrame(distinguish)), strict=True)
+    }
+    slots, slot_gaps = slot_check.run(
+        list(zip(LEDGERS, (ctx, rep), strict=True)),
+        registry,
+        bundle,
+        pre,
+        int(ev["bootstrap_resamples"]),
+        ctx.run.seed("replication", "slot check"),
+    )
+    write_table(
+        slots,
+        out,
+        "slot_check",
+        LABEL + "the pre-registered slot rule against slots matched to recorded gaps (docs/decisions.md D-75): the "
+        "ten test replicates of each ledger rebuilt with the same injector draws and scored by the frozen framework",
+        digits=3,
+    )
+    write_table(
+        slot_gaps,
+        out,
+        "slot_check_gaps",
+        LABEL + "neighbour gaps of new injected entries under the matched slot rule, test replicate 1 of each ledger "
+        "(as replication_neighbour_gaps)",
+        digits=3,
+    )
+    write_table(
+        slot_check.pace(list(zip(LEDGERS, (ctx, rep), strict=True))),
+        out,
+        "slot_check_pace",
+        LABEL + "recording pace: median seconds to the previous voucher of recorded entries by BS month and document "
+        "kind, outside burst days",
         digits=3,
     )
 

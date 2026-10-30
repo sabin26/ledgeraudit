@@ -74,6 +74,11 @@ def build_world(inputs: WorldInputs, spec: WorldSpec) -> Built:
         train_entries,
         keep_world=True,
     )
+    return featurise(inputs, spec, result)
+
+
+def featurise(inputs: WorldInputs, spec: WorldSpec, result: worlds_mod.WorldResult) -> Built:
+    """The featurised split of a processed world (kept in memory), its injection log and checkpoint segments."""
     assert result.world is not None
     pop = inputs.population | set(result.new_entries["entry_id"])
     frame = entry_features(result.world, pop, inputs.features_reference, inputs.burst_days, result.findings)

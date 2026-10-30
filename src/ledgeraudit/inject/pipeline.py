@@ -14,7 +14,7 @@ from ledgeraudit.config import Config, derive_seed
 from ledgeraudit.inject.base import Plan, Record, TrainModel
 from ledgeraudit.inject.carriers import build_pools
 from ledgeraudit.inject.catalogue import CATALOGUE, CODES, ViolationType
-from ledgeraudit.inject.ops import World, seal
+from ledgeraudit.inject.ops import MatchedSlots, World, seal
 from ledgeraudit.inject.rechain import rechain_from
 from ledgeraudit.layer2.integrity import checkpoints
 
@@ -33,6 +33,8 @@ class WorldSpec:
     scale: float
     seed: int
     only: tuple[str, ...] | None = None
+    # "split" is the pre-registered slot rule (D-29); "matched" is the exploratory check of D-75.
+    slot_rule: str = "split"
 
 
 def world_specs(cfg: Config) -> list[WorldSpec]:
@@ -78,6 +80,10 @@ def inject_world(
     pools = build_pools(base, entries)
     counts = type_counts(len(entries), spec.rate, spec.only)
     world = World(dict(base))
+    if spec.slot_rule == "matched":
+        world.slots = MatchedSlots.from_ledger(
+            base["journal_entries"], dates[0], np.random.default_rng(derive_seed(spec.seed, spec.name, "slots"))
+        )
     used: set[str] = set()
     records: list[Record] = []
     phases: dict[str, list[tuple[ViolationType, int]]] = {

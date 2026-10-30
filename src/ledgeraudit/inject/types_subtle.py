@@ -246,7 +246,7 @@ def create_credit_invoice(
     prices = w["item_prices"]
     wholesale = prices[prices["price_list_code"] == "WHOLESALE"].set_index("item_code")["unit_price"]
     item_meta = w["items"].set_index("item_code")
-    issued, _ = slot_after(w, rng, template_entry)
+    issued, _ = slot_after(w, rng, template_entry, "INVOICE")
     created = issued - pd.Timedelta(seconds=float(rng.uniform(5, 25)))
     warehouse = WAREHOUSE[branch]
     rows, moves, taxable, exempt, vat, cost = [], [], 0, 0, 0, 0
@@ -429,7 +429,7 @@ def create_full_return(w: World, rng: np.random.Generator, plan: Plan, number: s
     if same_day.empty:
         return None
     template_entry = str(row_at(same_day, int(rng.integers(0, len(same_day))))["entry_id"])
-    issued, _ = slot_after(w, rng, template_entry)
+    issued, _ = slot_after(w, rng, template_entry, "CREDIT_NOTE")
     created = issued - pd.Timedelta(seconds=float(rng.uniform(5, 15)))
     line = first_row(w["sales_invoice_lines"][w["sales_invoice_lines"]["invoice_number"] == number])
     issue = w["inventory_movements"][
