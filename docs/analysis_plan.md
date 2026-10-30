@@ -244,3 +244,26 @@ hyperparameters and calibration method and choose tau on the validation world.
    The judgement that would favour an alternative was fixed here before any alternative's test result was read:
    a higher validation average precision than the pre-registered model of the same inputs, and at the framework
    level, a higher recall on the violations Layers 1 + 2 miss without more clean-world false positives.
+
+10. **Replication on a second simulated business** (`replicate` step; added on 2026-10-30 with the test results
+    known, while the second business was being traded and before any of its data was extracted or analysed). The ten test replicates share one base ledger, so no interval above
+    covers another business. A second business is traded through the same accounting system by the same simulation
+    client over the same dates, with a different random seed, its own catalogue (6,000 items), 1,000 customers, 60
+    suppliers and no stress-test days, and extracted read-only like the first (`../dataset-replication/`,
+    `docs/decisions.md` D-72).
+    - **Frozen:** every rule and its configuration, the trained models, their calibration, every threshold and tau,
+      the feature definitions, the injection catalogue, rate and number of test replicates. Nothing is fitted,
+      calibrated or thresholded on the second ledger.
+    - **Re-estimated without labels**, as the main analysis takes them from its own train months: the reference
+      statistics of the features and of Layer 2 and the injection carrier model, from the second ledger's train
+      months (BS months 4-10). Seeds derive from the global seed under the key `replication`.
+    - **Built:** the second ledger's clean world and its ten test replicates (BS months 1-3); no train or
+      validation world.
+    - **Reported** (`replication_*` tables): the 39 baseline checks, the main metrics, per-type recall, the Layer 3
+      increment, the sampling comparison at equal effort, calibration and clean-world false positives on the second
+      ledger, beside the first ledger's.
+    - **Judged as fixed here:** H1's two conditions (§7) are read on the second ledger; both holding counts as the
+      H1 verdict replicating. Framework recall, Layers 1 + 2 recall, Layer 3 incremental recall and recall on the
+      subtle and the rule-targeted types are compared between ledgers by the difference of replicate means (second
+      minus first) with a 95 % CI from resampling units within every replicate of both ledgers; a CI that includes
+      0 is no detectable change. A failure is reported as found, and nothing is refitted in response.

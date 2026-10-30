@@ -663,3 +663,17 @@ threshold or metric; analyses added after the test evaluation are labelled explo
   "likely" holds 0.6 entries per replicate because isotonic calibration leaves few probabilities in 0.6-0.75.
   For 99.8 % of "possible" entries the bootstrap interval ends fall in different grades, against 13 % for
   "very likely": the grade itself carries the uncertainty.
+
+## Replication on a second simulated business (after the test evaluation; `docs/analysis_plan.md` §12 item 10)
+
+### D-72 A second business from the same system and simulation client
+- **Decision.** Generate a second ledger with the accounting system's own load-simulation client, the one that
+  produced the first: a fictitious VAT-registered hardware trader with the same three branch codes (the injectors
+  and features name them), traded day by day under a faked clock from 2026-07-17 to 2027-06-20. It differs in its
+  random seed (seed 2 for the catalogue, the parties and every trading day), its catalogue (6,000 items), its
+  customers (1,000) and suppliers (60), and it has no stress-test days. Same extraction and the same 39 checks.
+- **Alternatives.** A different period of the first ledger (not independent: the same items, parties and model
+  references); a public journal-entry dataset (different schema, no VAT/TDS documents, so Layer 1 could not run);
+  changing the simulation client's behaviour (a different simulator, not a second business of the same kind).
+- **What it tests.** Whether the frozen framework holds on another business generated the same way. It does not
+  test real SMEs, other software or other trading behaviour: both ledgers share the simulation client's design.
