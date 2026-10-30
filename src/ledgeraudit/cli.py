@@ -32,6 +32,7 @@ def _steps() -> dict[str, StepFn]:
         "train": steps.train,
         "evaluate": steps.evaluate,
         "explain": steps.explain,
+        "blind": steps.blind,
         "tableau": steps.tableau,
         "report": steps.report,
     }
@@ -47,6 +48,7 @@ ORDER: tuple[str, ...] = (
     "train",
     "evaluate",
     "explain",
+    "blind",
     "tableau",
     "report",
 )

@@ -224,6 +224,7 @@ hyperparameters and calibration method and choose tau on the validation world.
 8. **Intermediate output conditions** (`rubric_conditions`): the rubric for conditions between opaque and
    transparent (a calibrated probability with an interval only; rules and probability without SHAP). This
    isolates what sources and SHAP add.
-9. **Blind-injection test**: violations designed by someone who has not seen the rules. The protocol is in
-   `docs/blind_test_protocol.md`; it has not been run, because it needs a second person.
+9. **Blind-injection test**: violations designed by someone who has not seen the rules. The protocol, with its
+   analysis fixed before any type is designed, is in `docs/blind_test_protocol.md`, and the `blind` step
+   implements it. It has not been run, because it needs a second person to design the types.
 

@@ -262,12 +262,18 @@ CATALOGUE: tuple[ViolationType, ...] = (
     _t("V30", "supplier cost creep", "L3", "", set(), "bills", l3.v30_cost_creep),
 )
 
+# The blind-injection types (docs/blind_test_protocol.md): designed by someone who has not seen the rules, the
+# analytics or the features, registered with target layer "blind", no violated rule and no expected rules, and
+# injected only into the blind test worlds (`ledgeraudit blind`), never into the main analysis's worlds. Empty
+# until a designer has written them.
+BLIND: tuple[ViolationType, ...] = ()
+
 CODES: tuple[str, ...] = tuple(dict.fromkeys(v.code for v in CATALOGUE))
 SUBTLE: tuple[str, ...] = tuple(v.code for v in CATALOGUE if v.target_layer == "L3")
 
 
 def by_code(code: str) -> list[ViolationType]:
-    return [v for v in CATALOGUE if v.code == code]
+    return [v for v in (*CATALOGUE, *BLIND) if v.code == code]
 
 
-__all__ = ["CATALOGUE", "CODES", "SUBTLE", "ViolationType", "by_code", "partial"]
+__all__ = ["BLIND", "CATALOGUE", "CODES", "SUBTLE", "ViolationType", "by_code", "partial"]

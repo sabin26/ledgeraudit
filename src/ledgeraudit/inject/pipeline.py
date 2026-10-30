@@ -3,9 +3,11 @@ after-the-fact audit tampers. Returns the sealed world, the checkpoints and the 
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -13,7 +15,7 @@ import pandas as pd
 from ledgeraudit.config import Config, derive_seed
 from ledgeraudit.inject.base import Plan, Record, TrainModel
 from ledgeraudit.inject.carriers import build_pools
-from ledgeraudit.inject.catalogue import CATALOGUE, CODES, ViolationType
+from ledgeraudit.inject.catalogue import CODES, ViolationType, by_code
 from ledgeraudit.inject.ops import World, seal
 from ledgeraudit.inject.rechain import rechain_from
 from ledgeraudit.layer2.integrity import checkpoints
@@ -86,7 +88,7 @@ def inject_world(
         "tamper_naive": [],
     }
     for code, count in counts.items():
-        variants = [v for v in CATALOGUE if v.code == code]
+        variants = by_code(code)
         shares = np.array_split(np.arange(count), len(variants))
         for vtype, share in zip(variants, shares, strict=True):
             phases[vtype.phase].append((vtype, len(share)))
@@ -179,6 +181,18 @@ def injection_frame(records: list[Record], spec: WorldSpec) -> pd.DataFrame:
             ]
         )
     return frame
+
+
+def write_log(injection_log: pd.DataFrame, directory: Path, name: str) -> None:
+    """`name`.parquet (parameters as JSON) and `name`.csv (every list column as JSON) in `directory`."""
+    directory.mkdir(parents=True, exist_ok=True)
+    flat = injection_log.copy()
+    flat["parameters"] = flat["parameters"].map(lambda p: json.dumps(p, sort_keys=True, default=str))
+    flat.to_parquet(directory / f"{name}.parquet", index=False)
+    csv = flat.copy()
+    for col in ("expected_rules", "entries", "documents", "lines", "movements", "payments", "audit_events"):
+        csv[col] = csv[col].map(lambda v: json.dumps(list(v)))
+    csv.to_csv(directory / f"{name}.csv", index=False)
 
 
 def entry_labels(log_frame: pd.DataFrame) -> pd.DataFrame:

@@ -6,7 +6,7 @@ RUN = PYTHONHASHSEED=0 $(UV) run --frozen ledgeraudit
 # A second, independent run for `make reproduce-check`, compared file by file with outputs/.
 RERUN ?= .cache/rerun-outputs
 
-.PHONY: setup baseline eda rules analytics inject features train evaluate explain tableau report all smoke reproduce-check check test lint typecheck clean-outputs
+.PHONY: setup baseline eda rules analytics inject features train evaluate explain blind blind-check tableau report all smoke reproduce-check check test lint typecheck clean-outputs
 
 setup:
 	$(UV) sync --frozen
@@ -37,6 +37,16 @@ evaluate:
 
 explain:
 	$(RUN) explain
+
+# The blind-injection test (docs/blind_test_protocol.md); part of `all`, and does nothing until blind types are
+# registered in src/ledgeraudit/inject/catalogue.py.
+blind:
+	$(RUN) blind
+
+# For the designer of the blind types: inject them into one test-split world and report what each injector did,
+# without running any rule, analytic or model.
+blind-check:
+	PYTHONHASHSEED=0 $(UV) run --frozen python scripts/blind_check.py
 
 tableau:
 	$(RUN) tableau

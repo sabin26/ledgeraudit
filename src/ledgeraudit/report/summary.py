@@ -49,7 +49,19 @@ def run_provenance(outputs: Path, runs: dict[str, str]) -> pd.DataFrame:
     return table
 
 
-STEPS = ("baseline", "eda", "rules", "analytics", "inject", "features", "train", "evaluate", "explain", "tableau")
+STEPS = (
+    "baseline",
+    "eda",
+    "rules",
+    "analytics",
+    "inject",
+    "features",
+    "train",
+    "evaluate",
+    "explain",
+    "blind",
+    "tableau",
+)
 
 
 def step_timings(outputs: Path, current: dict[str, float]) -> dict[str, float]:
@@ -145,6 +157,29 @@ def _exploratory(t: Path, table: Any) -> list[str]:
     return lines
 
 
+def _blind(t: Path, table: Any) -> list[str]:
+    """The blind-injection test, or the statement that it has not run (docs/blind_test_protocol.md)."""
+    lines = ["## Blind-injection test", ""]
+    if not (t / "blind_test_recall.csv").exists():
+        return [
+            *lines,
+            "Not run: it needs violation types designed by someone who has not seen the rules, the analytics or the "
+            "features (`docs/blind_test_protocol.md`). Until it runs, every recall above is on violation types "
+            "designed by the author of the rules, analytics and features.",
+            "",
+        ]
+    return [
+        *lines,
+        "Violation types designed by someone who had not seen the rules, the analytics or the features (descriptions "
+        "in `docs/blind_test_protocol.md`), injected into fresh test replicates and checked by the frozen framework.",
+        "",
+        _md(table("blind_test_recall")),
+        "",
+        _source("outputs/tables/blind_test_recall.csv", "outputs/tables/blind_test_drivers.csv"),
+        "",
+    ]
+
+
 def build(outputs: Path, timings: dict[str, float]) -> str:
     t = outputs / "tables"
 
@@ -153,7 +188,17 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
 
     runs = {
         step: latest_run(outputs, step)
-        for step in ("baseline", "eda", "layer1_natural", "layer2_natural", "inject", "train", "evaluate", "explain")
+        for step in (
+            "baseline",
+            "eda",
+            "layer1_natural",
+            "layer2_natural",
+            "inject",
+            "train",
+            "evaluate",
+            "explain",
+            "blind",
+        )
     }
     ev = _metrics(outputs, "evaluate")
     main = table("main_metrics").set_index("detector")
@@ -419,6 +464,7 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
     ]
 
     lines += _exploratory(t, table)
+    lines += _blind(t, table)
 
     # Leakage check
     lines += [

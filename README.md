@@ -18,6 +18,7 @@ make all              # reproduce every output from the CSV files
 make check            # ruff, ruff format --check, mypy, pytest
 make smoke            # the whole pipeline with reduced settings (config/fast.yaml) into .cache/fast-outputs
 make reproduce-check  # re-run everything into .cache/rerun-outputs and require identical results to outputs/
+make blind-check      # for the designer of blind-injection types: what each injector did (no detection)
 ```
 
 `make smoke` only checks that the code runs end to end; its numbers are not results. `make reproduce-check`
@@ -38,6 +39,7 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 | `train` | Isolation Forest, ECOD, logistic regression and XGBoost on train; calibration and thresholds on validation |
 | `evaluate` | test-replicate metrics with CIs, the sampling baseline and H1 verdict, ablations, robustness, error analysis |
 | `explain` | SHAP, stability and fidelity, transparent vs opaque outputs and the H2 rubric, false-positive analysis |
+| `blind` | the blind-injection test (`docs/blind_test_protocol.md`): blind types in 10 fresh test replicates, frozen framework; does nothing until blind types are registered |
 | `tableau` | tidy CSV extracts for the dashboard in `outputs/tableau/` (`docs/tableau_dashboard_spec.md`) |
 | `report` | `outputs/findings/findings.*`, `violation_report.html`, ablation and runtime tables, `outputs/results_summary.md` |
 
@@ -52,7 +54,7 @@ Code layout (`src/ledgeraudit/`):
 - `layer1/`, `layer2/`: rules and analytics.
 - `inject/`: the violation catalogue and the worlds.
 - `features/` and `models/`, the latter including the typed model bundle (`models/bundle.py`).
-- `evaluate/`: metrics, loading of scored worlds, exploratory analyses and robustness.
+- `evaluate/`: metrics, loading of scored worlds, exploratory analyses, robustness and the blind-injection test.
 - `explain/`: SHAP and the H2 outputs.
 - `report/`: tables, figures, Tableau extracts, the findings report and the results summary.
 - `paths.py`: where intermediate artefacts live under `outputs/work/`.
