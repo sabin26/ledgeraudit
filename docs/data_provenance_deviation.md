@@ -33,6 +33,12 @@ A **system-generated simulated SME ledger**, combined with controlled synthetic 
 - **Violations.** The source system's controls prevent most rule violations, so the export is a clean
   negative class (all 39 baseline checks pass: `outputs/tables/baseline_checks.*`), and every labelled
   violation is injected by this project's generator (`src/ledgeraudit/inject/`).
+- **Second ledger (exploratory replication only).** On 2026-10-30, after the test evaluation, the same
+  simulation client traded a second fictitious hardware trader through a second installation of the system
+  over the same dates (seed 2; 6,000 items, 1,000 customers, 60 suppliers; no stress-test days), extracted and
+  checked in the same way (`../dataset-replication/DATASET.md`; 37,648 entries, 39/39 checks). The client was
+  changed only in its seed, the business's identity, its data directory and a subscription-activation script.
+  Nothing in the main analysis uses it; the `replicate` step scores it with the frozen framework.
 
 The corrected proposal (`SABIN_NEUPANE_250136_corrected.docx`, §9–§10) already describes this source.
 The aim, objectives, research questions and hypotheses are unchanged.
@@ -45,8 +51,9 @@ The aim, objectives, research questions and hypotheses are unchanged.
 2. **Generating source data is out of scope.** The proposal's scope note confines the study to
    verification algorithms, anomaly detection and visualisation; building the accounting system,
    generating its data and designing its database are explicitly not contributions. Using the system's
-   existing performance-test data respects that boundary: no data was generated *for* this study, and the
-   simulation client was not modified for it.
+   existing performance-test data respects that boundary: the main dataset was not generated *for* this study,
+   and the simulation client was not modified for it. The one exception is the exploratory replication ledger
+   below, which was generated for this study by the same client with the changes listed there.
 3. **Reproducibility.** The export is pinned by `MANIFEST.sha256`, documented row by row, and can be
    re-extracted read-only, which a third-party SME export could not guarantee.
 

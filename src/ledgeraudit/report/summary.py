@@ -59,6 +59,7 @@ STEPS = (
     "train",
     "evaluate",
     "alternatives",
+    "replicate",
     "explain",
     "tableau",
 )
@@ -104,7 +105,9 @@ def _md(frame: pd.DataFrame, digits: int = 3) -> str:
 
 
 def _ci(row: Any, value: str, low: str, high: str, digits: int = 3) -> str:
-    return f"{row[value]:.{digits}f} (95 % CI {row[low]:.{digits}f}-{row[high]:.{digits}f})"
+    # A dash after a negative lower bound reads as a minus sign.
+    sep = " to " if row[low] < 0 else "-"
+    return f"{row[value]:.{digits}f} (95 % CI {row[low]:.{digits}f}{sep}{row[high]:.{digits}f})"
 
 
 def _source(*paths: str) -> str:
@@ -266,6 +269,74 @@ def _alternatives(t: Path, table: Any) -> list[str]:
     ]
 
 
+def _replication(t: Path, table: Any) -> list[str]:
+    """The frozen framework on a second simulated business (docs/analysis_plan.md §12 item 10)."""
+    if not (t / "replication_comparison.csv").exists():
+        return []
+
+    def interval(row: Any, value: str, prefix: str) -> str:
+        if pd.isna(row[value]):
+            return "n/a"
+        if pd.isna(row[f"{prefix}_ci_low"]):
+            return f"{row[value]:.3f}"
+        return _ci(row, value, f"{prefix}_ci_low", f"{prefix}_ci_high")
+
+    comp = table("replication_comparison")
+    view = comp[["measure"]].copy()
+    for column, value, prefix in (
+        ("first ledger", "first_ledger", "first"),
+        ("second ledger", "second_ledger", "second"),
+        ("second minus first", "difference", "difference"),
+    ):
+        view[column] = [interval(r, value, prefix) for _, r in comp.iterrows()]
+    types = table("replication_per_type")
+    types = types[(types["second_ledger_recall"] - types["first_ledger_recall"]).abs() >= 0.05]
+    h1 = table("replication_h1")
+    return [
+        "## Replication on a second simulated business (exploratory, post hoc)",
+        "",
+        "Specified before the second ledger was extracted (`docs/analysis_plan.md` §12 item 10, `docs/decisions.md` "
+        "D-72). A second fictitious hardware trader, traded through the same accounting system by the same simulation "
+        "client with another seed, catalogue and customer base, is scored by the frozen framework: no model, "
+        "calibration, threshold or rule was fitted or changed on it. Its reference statistics come from its own "
+        "train months. Both ledgers share the simulation client's design, so this is not evidence about real SMEs.",
+        "",
+        _md(table("replication_data"), 0),
+        "",
+        _md(view),
+        "",
+        _source("outputs/tables/replication_comparison.csv", "outputs/tables/replication_data.csv"),
+        "",
+        "- H1's conditions read on the second ledger:",
+        "",
+        _md(h1),
+        "",
+        _md(
+            table("replication_sampling_comparison")[
+                [
+                    "design",
+                    "effort",
+                    "framework_recall",
+                    "sampling_recall",
+                    "difference",
+                    "difference_ci_low",
+                    "difference_ci_high",
+                ]
+            ],
+            3,
+        ),
+        "",
+        _source("outputs/tables/replication_h1.csv", "outputs/tables/replication_sampling_comparison.csv"),
+        "",
+        "- Violation types whose framework recall differs by 0.05 or more between the ledgers:",
+        "",
+        _md(types, 3) if len(types) else "None.",
+        "",
+        _source("outputs/tables/replication_per_type.csv", "outputs/figures/replication_per_type.png"),
+        "",
+    ]
+
+
 def build(outputs: Path, timings: dict[str, float]) -> str:
     t = outputs / "tables"
 
@@ -283,6 +354,7 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
             "train",
             "evaluate",
             "alternatives",
+            "replication",
             "explain",
         )
     }
@@ -551,6 +623,7 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
 
     lines += _exploratory(t, table)
     lines += _alternatives(t, table)
+    lines += _replication(t, table)
 
     # Leakage check
     lines += [

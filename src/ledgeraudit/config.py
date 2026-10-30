@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,13 @@ def load_config(path: str | Path | None = None, overrides: dict[str, Any] | None
         raw = base
     if overrides:
         _merge(raw, overrides)
+    return Config(raw)
+
+
+def with_overrides(cfg: Config, overrides: dict[str, Any]) -> Config:
+    """A copy of `cfg` with `overrides` merged over it; `cfg` is unchanged."""
+    raw = copy.deepcopy(dict(cfg))
+    _merge(raw, copy.deepcopy(overrides))
     return Config(raw)
 
 

@@ -6,7 +6,7 @@ RUN = PYTHONHASHSEED=0 $(UV) run --frozen ledgeraudit
 # A second, independent run for `make reproduce-check`, compared file by file with outputs/.
 RERUN ?= .cache/rerun-outputs
 
-.PHONY: setup baseline eda rules analytics inject features train evaluate alternatives explain tableau report all smoke reproduce-check check test lint typecheck clean-outputs
+.PHONY: setup baseline eda rules analytics inject features train evaluate alternatives replicate explain tableau report all smoke reproduce-check check test lint typecheck clean-outputs
 
 setup:
 	$(UV) sync --frozen
@@ -37,6 +37,9 @@ evaluate:
 
 alternatives:
 	$(RUN) alternatives
+
+replicate:
+	$(RUN) replicate
 
 explain:
 	$(RUN) explain

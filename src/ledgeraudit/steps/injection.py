@@ -74,28 +74,18 @@ def build_world(
     return result.injection_log, timing, distinguish_rows
 
 
-def inject(ctx: Context) -> None:
-    """Inject violations into the train, validation and test-replicate worlds, run Layers 1 and 2 on each,
-    and test that injected entries are not distinguishable from real ones on artefact columns. Worlds are built
-    in `n_jobs` worker processes; each depends only on the recorded ledger and its own seed."""
+def inject_inputs(ctx: Context) -> InjectInputs:
+    """The recorded ledger, its splits and everything estimated from its train months, for building worlds."""
     from ledgeraudit.inject.base import fit_train_model
-    from ledgeraudit.inject.catalogue import CATALOGUE
     from ledgeraudit.layer1.base import LedgerView
     from ledgeraudit.layer2.analytics import build_reference
     from ledgeraudit.registry import load_registry
-    from ledgeraudit.report.figures import CATEGORICAL, new_figure, save_figure
 
     registry = load_registry()
-    splits = ctx.splits
     train_entries = ctx.train_entries
-    specs = world_specs(ctx.cfg)
-    for spec in specs:
-        ctx.run.seeds[f"world/{spec.name}"] = spec.seed
-    ctx.run.write_seeds()
-    ordered = [s for s in specs if s.split == "train"] + [s for s in specs if s.split != "train"]
-    inputs = InjectInputs(
+    return InjectInputs(
         base=ctx.tagged,
-        splits=splits,
+        splits=ctx.splits,
         model=fit_train_model(ctx.tagged, train_entries),
         registry=registry,
         # Layer 2 reference statistics (materiality, NSA 520 expectations, pair rarity) from the recorded train
@@ -108,6 +98,14 @@ def inject(ctx: Context) -> None:
         ),
         seed=ctx.cfg.seed,
     )
+
+
+def build_worlds(
+    ctx: Context, specs: list[WorldSpec], inputs: InjectInputs
+) -> tuple[list[pd.DataFrame], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Build the worlds of `specs` in `n_jobs` worker processes (train first, as it takes longest); returns their
+    injection logs, timing rows and distinguishability rows."""
+    ordered = [s for s in specs if s.split == "train"] + [s for s in specs if s.split != "train"]
     logs, timings, distinguish_rows = [], [], []
     with Pool(ctx.cfg.n_jobs, {"inject": inputs}) as pool:
         futures = [pool.submit(build_world, spec, worlds_dir(ctx) / spec.name, shared="inject") for spec in ordered]
@@ -116,6 +114,21 @@ def inject(ctx: Context) -> None:
             logs.append(injection)
             timings.append(timing)
             distinguish_rows += rows
+    return logs, timings, distinguish_rows
+
+
+def inject(ctx: Context) -> None:
+    """Inject violations into the train, validation and test-replicate worlds, run Layers 1 and 2 on each,
+    and test that injected entries are not distinguishable from real ones on artefact columns. Worlds are built
+    in `n_jobs` worker processes; each depends only on the recorded ledger and its own seed."""
+    from ledgeraudit.inject.catalogue import CATALOGUE
+    from ledgeraudit.report.figures import CATEGORICAL, new_figure, save_figure
+
+    specs = world_specs(ctx.cfg)
+    for spec in specs:
+        ctx.run.seeds[f"world/{spec.name}"] = spec.seed
+    ctx.run.write_seeds()
+    logs, timings, distinguish_rows = build_worlds(ctx, specs, inject_inputs(ctx))
     injection_log = pd.concat(logs, ignore_index=True)
     out = ctx.outputs / "injection"
     out.mkdir(parents=True, exist_ok=True)

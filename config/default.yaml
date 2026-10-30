@@ -146,6 +146,26 @@ alternatives:
     # Ruspini partition of the calibrated probability into unlikely / possible / likely / very likely.
     breakpoints: [0.10, 0.25, 0.40, 0.60, 0.75, 0.90]
 
+# Exploratory replication (`replicate` step; docs/analysis_plan.md §12 item 10): the frozen framework on a second
+# simulated business (../dataset-replication/DATASET.md). Only its data and the counts its cleaning and split must
+# reproduce differ; every other setting above applies to it unchanged.
+replication:
+  paths:
+    data_dir: ../dataset-replication/data
+    manifest: ../dataset-replication/MANIFEST.sha256
+  cleaning:
+    # No burst days, so cleaning drops nothing (../dataset-replication/DATASET.md).
+    expected:
+      entries: 37648
+      lines: 171157
+      invoices: 31225
+      days: 339
+  split:
+    expected_entries:
+      train: 23198
+      validation: 6679
+      test: 7771
+
 explain:
   top_k_local: 5
   top_k_global: 10

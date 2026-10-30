@@ -677,3 +677,16 @@ threshold or metric; analyses added after the test evaluation are labelled explo
   changing the simulation client's behaviour (a different simulator, not a second business of the same kind).
 - **What it tests.** Whether the frozen framework holds on another business generated the same way. It does not
   test real SMEs, other software or other trading behaviour: both ledgers share the simulation client's design.
+
+### D-73 The second ledger's fiscal-year label comes from the official calendar
+- **Decision.** The second database holds only the install's starter calendar (`DEMO-2026`, no year-start/end flags
+  in the window). Its AD -> BS mapping equals the official FY 2083/84 calendar on all 365 days, so the extractor
+  takes the fiscal-year label and flags from the official calendar exported with the first dataset and stops if
+  any day's or any posted entry's BS date differs. `calendar.csv` is byte-identical to the first dataset's, and
+  `journal_entries.fiscal_year` is `2083/84` as in the first.
+- **Alternatives.** Export `DEMO-2026` as found: no rule or feature reads the label, but the injector writes
+  `2083/84` on new entries, so the second ledger would carry a column that differs between natural and injected
+  rows; importing the official calendar into the source database: writes to the source after the trading.
+- **Effect.** None on any result: no rule or feature reads the label.
+- **Note.** The first-ledger intervals in `replication_comparison` come from the between-ledger bootstrap, so they
+  can differ from `main_metrics` and `layer3_increment` in the third decimal (e.g. 0.700 against 0.703).

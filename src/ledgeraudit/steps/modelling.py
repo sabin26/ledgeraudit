@@ -10,7 +10,7 @@ import pandas as pd
 
 from ledgeraudit import split
 from ledgeraudit.context import Context
-from ledgeraudit.inject.pipeline import world_specs
+from ledgeraudit.inject.pipeline import WorldSpec, world_specs
 from ledgeraudit.models.bundle import ModelBundle, save_bundle
 from ledgeraudit.paths import features_dir, models_dir, worlds_dir
 from ledgeraudit.report.tables import write_table
@@ -20,6 +20,12 @@ log = logging.getLogger(__name__)
 
 def features(ctx: Context) -> None:
     """Entry-level, point-in-time features for every world (labels are attached for evaluation only)."""
+    timings, columns = world_features(ctx, world_specs(ctx.cfg))
+    ctx.run.write_metrics("features", {"seconds": timings, "columns": columns})
+
+
+def world_features(ctx: Context, specs: list[WorldSpec]) -> tuple[dict[str, float], int]:
+    """Write the feature table of each world in `specs`; returns seconds per world and the number of columns."""
     import time
 
     from ledgeraudit.clean import burst_days
@@ -33,7 +39,7 @@ def features(ctx: Context) -> None:
     # Medians, historical costs and account-pair rarities come from the recorded train months (no injections).
     reference = build_reference(base, set(split_of[split_of == "train"].index))
     timings = {}
-    for spec in world_specs(ctx.cfg):
+    for spec in specs:
         started = time.perf_counter()
         directory = worlds_dir(ctx) / spec.name
         tables = worlds.load_tables(base, directory)
@@ -63,7 +69,7 @@ def features(ctx: Context) -> None:
             frame.shape[1],
             timings[spec.name],
         )
-    ctx.run.write_metrics("features", {"seconds": timings, "columns": int(frame.shape[1])})
+    return timings, int(frame.shape[1])
 
 
 def train(ctx: Context) -> None:

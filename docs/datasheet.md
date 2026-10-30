@@ -25,6 +25,9 @@ covers the hybrid dataset the project builds from them. See also `docs/data_prov
   negative class (all 39 baseline checks pass).
 - **Splits.** Train BS months 4-10 (23,178 entries), validation 11-12 (5,968), test 1-3 (7,085); test injected in
   10 independent replicates.
+- **Replication ledger.** A second simulated business from the same client, used only by the exploratory
+  `replicate` step (`../dataset-replication/DATASET.md`): 37,648 entries, no burst days, split 23,198 / 6,679 /
+  7,771; extracted 2026-10-30; all 39 checks pass.
 - **Missing data.** Fixed assets, depreciation, reversals, closed periods, year-end close, foreign currency,
   payroll, TDS deposits, abbreviated invoices and more than one user are absent (DATASET.md item 4); rules in
   these areas are "not testable on the dataset".

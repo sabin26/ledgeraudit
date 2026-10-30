@@ -67,7 +67,11 @@ kind; 95 % CIs from a replicate-stratified bootstrap (`docs/analysis_plan.md` §
 ## Caveats and limitations
 
 - Learned on one simulated business: the model has learned the simulator's notion of "normal" (DATASET.md item
-  6), so its performance says nothing about real Nepalese SMEs without re-validation on real ledgers.
+  6), so its performance says nothing about real Nepalese SMEs without re-validation on real ledgers. Frozen and
+  applied to a second business from the same simulator (exploratory), it keeps framework recall (0.942 against
+  0.940) and Layer 3 incremental recall (0.726 against 0.740) with no detectable difference
+  (`outputs/tables/replication_comparison.*`); that shows transfer between businesses of one generator, not to
+  real ledgers.
 - Recall is recall on *this* catalogue of researcher-designed violations; unseen violation types are tested only
   by leave-one-type-out (`outputs/tables/leave_one_type_out.*`).
 - The Layer 1 / Layer 2 flag features make the model partly a re-ranking of rule findings: its stand-alone recall

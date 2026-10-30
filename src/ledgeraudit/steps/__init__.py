@@ -26,6 +26,13 @@ def alternatives(ctx: Context) -> None:
     run(ctx)
 
 
+def replicate(ctx: Context) -> None:
+    """Exploratory replication: the frozen framework on a second simulated business."""
+    from ledgeraudit.evaluate.replication import run
+
+    run(ctx)
+
+
 def explain(ctx: Context) -> None:
     """SHAP, stability and fidelity, transparent vs opaque outputs, the H2 rubric and false-positive analysis."""
     from ledgeraudit.explain.main import run
@@ -42,6 +49,7 @@ __all__ = [
     "explain",
     "features",
     "inject",
+    "replicate",
     "report",
     "rules",
     "tableau",

@@ -9,6 +9,8 @@ NSA 2024-aligned audit analytics, and Isolation Forest / XGBoost anomaly detecti
 - The read-only dataset at `../dataset/data/` with `../dataset/MANIFEST.sha256` (paths are set in
   `config/default.yaml`). The pipeline verifies the manifest before every run and refuses to run on a
   mismatch. The dataset is never copied into this repository.
+- For the `replicate` step, the second simulated ledger at `../dataset-replication/data/` with
+  `../dataset-replication/MANIFEST.sha256` (config `replication`), verified the same way.
 
 ## Run
 
@@ -38,6 +40,7 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 | `train` | Isolation Forest, ECOD, logistic regression and XGBoost on train; calibration and thresholds on validation |
 | `evaluate` | test-replicate metrics with CIs, the sampling baseline and H1 verdict, ablations, robustness, error analysis |
 | `alternatives` | exploratory alternatives: random / genetic / Bayesian hyperparameter search vs the grid, a genetic fuzzy system and naive Bayes as Layer 3, conformal false-positive control and prediction sets, fuzzy linguistic risk grades, search-space sizes |
+| `replicate` | exploratory replication: the frozen framework on a second simulated business (its baseline checks, clean world and 10 test replicates; nothing fitted on it), compared with the first ledger |
 | `explain` | SHAP, stability and fidelity, transparent vs opaque outputs and the H2 rubric, false-positive analysis |
 | `tableau` | tidy CSV extracts for the dashboard in `outputs/tableau/` (`docs/tableau_dashboard_spec.md`) |
 | `report` | `outputs/findings/findings.*`, `violation_report.html`, ablation and runtime tables, `outputs/results_summary.md` |
@@ -53,7 +56,7 @@ Code layout (`src/ledgeraudit/`):
 - `layer1/`, `layer2/`: rules and analytics.
 - `inject/`: the violation catalogue and the worlds.
 - `features/` and `models/`, the latter including the typed model bundle (`models/bundle.py`).
-- `evaluate/`: metrics, loading of scored worlds, exploratory analyses and robustness.
+- `evaluate/`: metrics, loading of scored worlds, exploratory analyses, robustness and the replication.
 - `alternatives/`: search strategies, the genetic fuzzy system, conformal prediction and the complexity counts.
 - `explain/`: SHAP and the H2 outputs.
 - `report/`: tables, figures, Tableau extracts, the findings report and the results summary.
