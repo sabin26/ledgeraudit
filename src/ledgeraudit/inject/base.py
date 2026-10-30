@@ -126,21 +126,28 @@ def current_numbers(world: World, frame: pd.DataFrame) -> pd.DataFrame:
     if "document_kind" not in frame or frame.empty:
         return frame
     out = frame.copy()
-    inv = world["sales_invoices"]
-    cn = world["credit_notes"]
-    receipts = world["payments"][["payment_entry_id", "entry_id"]].merge(
-        world["payment_allocations"][["payment_entry_id", "invoice_number"]], on="payment_entry_id"
-    )
-    maps = {
-        "INVOICE": dict(zip(inv["entry_id"], inv["invoice_number"], strict=True)),
-        "CREDIT_NOTE": dict(zip(cn["entry_id"], cn["credit_note_number"], strict=True)),
-        "MANUAL_JOURNAL": dict(zip(receipts["entry_id"], receipts["invoice_number"], strict=True)),
-    }
-    for kind, mapping in maps.items():
+    for kind in ("INVOICE", "CREDIT_NOTE", "MANUAL_JOURNAL"):
         mask = out["document_kind"] == kind
         if mask.any() and "key_number" in out:
+            mapping = numbers_by_entry(world, kind)
             out.loc[mask, "key_number"] = out.loc[mask, "entry_id"].map(mapping).fillna(out.loc[mask, "key_number"])
     return out
+
+
+def numbers_by_entry(world: World, kind: str) -> pd.Series:
+    """entry_id -> the current invoice, credit-note or (for a receipt) allocated invoice number. An entry listed more
+    than once takes its last row's number. An indexed Series rather than a dict, which would be built value by value
+    from the Arrow-backed columns on every call."""
+    if kind == "INVOICE":
+        rows, column = world["sales_invoices"], "invoice_number"
+    elif kind == "CREDIT_NOTE":
+        rows, column = world["credit_notes"], "credit_note_number"
+    else:
+        rows = world["payments"][["payment_entry_id", "entry_id"]].merge(
+            world["payment_allocations"][["payment_entry_id", "invoice_number"]], on="payment_entry_id"
+        )
+        column = "invoice_number"
+    return rows.drop_duplicates("entry_id", keep="last").set_index("entry_id")[column]
 
 
 Row = dict[str, Any]

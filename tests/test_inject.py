@@ -11,7 +11,7 @@ import pytest
 from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 
-from ledgeraudit.inject.base import Plan, fit_train_model
+from ledgeraudit.inject.base import Plan, fit_train_model, numbers_by_entry
 from ledgeraudit.inject.carriers import build_pools
 from ledgeraudit.inject.catalogue import CATALOGUE, CODES, ViolationType
 from ledgeraudit.inject.ops import SERIES_RE, World, allocate_vat, insert_entry, seal, series_numbers, shift_series
@@ -147,6 +147,22 @@ def test_series_numbers_match_the_series_regex(values: list[str], prefix: str, n
     parts = column.str.extract(SERIES_RE)
     expected = pd.to_numeric(parts[1], errors="coerce").where(parts[0] == prefix)
     pd.testing.assert_series_equal(series_numbers(column, prefix), expected.astype("float64"), check_names=False)
+
+
+def test_numbers_by_entry_equal_the_last_number_of_each_entry() -> None:
+    w = World(dict(fixture(0)))
+    inv = w["sales_invoices"]
+    w["sales_invoices"] = pd.concat([inv, inv.iloc[[0]].assign(invoice_number="INV-999")], ignore_index=True)
+    receipts = w["payments"][["payment_entry_id", "entry_id"]].merge(
+        w["payment_allocations"][["payment_entry_id", "invoice_number"]], on="payment_entry_id"
+    )
+    for kind, rows, column in (
+        ("INVOICE", w["sales_invoices"], "invoice_number"),
+        ("CREDIT_NOTE", w["credit_notes"], "credit_note_number"),
+        ("MANUAL_JOURNAL", receipts, "invoice_number"),
+    ):
+        assert numbers_by_entry(w, kind).to_dict() == dict(zip(rows["entry_id"], rows[column], strict=True))
+    assert numbers_by_entry(w, "INVOICE")[inv["entry_id"].iloc[0]] == "INV-999"
 
 
 def test_insert_entry_keeps_voucher_order_and_balances() -> None:

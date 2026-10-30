@@ -554,6 +554,9 @@ threshold or metric; analyses added after the test evaluation are labelled explo
   - Audit-trail rows are located without filtering all 23 columns (`new_events` templates, `branch_ids`).
   - `attach_entry_facts` looks entries up in the view's index instead of `Series.isin`, which in pandas 3 converts
     every lookup value to an Arrow scalar on each call.
+  - `current_numbers` maps entries to their current document numbers through indexed Series instead of dicts
+    rebuilt value by value from the Arrow-backed columns on every call (79 ms to 15 ms per call, 34 calls per test
+    world; an entry listed twice still takes its last row's number).
   - Hash-chain payloads are built column-wise with Arrow and numpy (`chain.payloads`). The row-by-row
     implementation stays as the reference (`chain.payloads_by_row`) and builds any chunk with a value outside the
     handled shapes (non-canonical UUID, timestamp not in strict RFC 3339 UTC form, missing value).
@@ -572,7 +575,8 @@ threshold or metric; analyses added after the test evaluation are labelled explo
   random-access workload. `pyarrow.compute.extract_regex` for the series: identical but no faster. `n_jobs: 5`:
   543 s against 548 s with peak memory 8.8 GB against 7.7 GB; the pickled models store `n_jobs`, so the bundle's
   SHA-256 in `metrics/train.json` changes although every booster and prediction is identical. `n_jobs` stays 4.
-- **Evidence.** `make all` on this laptop with `n_jobs: 4`: 847 s before (commit e58502d), 548 s after. By step:
+- **Evidence.** `make all` on this laptop with `n_jobs: 4`: 847 s before (commit e58502d), 548 s after (measured
+  before the `current_numbers` change; `outputs/tables/runtime.*` holds the run of the final code). By step:
   inject 169 s to 99 s, evaluate 454 s to 272 s (robustness 322 s to 208 s, pre-registered bootstraps 54 s to
   18 s), baseline 6.0 s to 2.5 s, analytics 6.3 s to 4.7 s; features, train and explain unchanged. A test world
   builds in 22 s instead of 39 s and the train world in 53 s instead of 104 s. `scripts/compare_runs.py` between
