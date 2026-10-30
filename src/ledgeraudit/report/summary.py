@@ -282,6 +282,7 @@ def _replication(t: Path, table: Any) -> list[str]:
         return _ci(row, value, f"{prefix}_ci_low", f"{prefix}_ci_high")
 
     comp = table("replication_comparison")
+    gaps = table("replication_neighbour_gaps")
     view = comp[["measure"]].copy()
     for column, value, prefix in (
         ("first ledger", "first_ledger", "first"),
@@ -333,6 +334,22 @@ def _replication(t: Path, table: Any) -> list[str]:
         _md(types, 3) if len(types) else "None.",
         "",
         _source("outputs/tables/replication_per_type.csv", "outputs/figures/replication_per_type.png"),
+        "",
+        "- Distinguishability of injected entries in the second ledger's first test replicate:",
+        "",
+        _md(
+            table("replication_distinguishability")[
+                ["comparison", "delta_auc", "delta_ci_low", "delta_ci_high", "auc_artefacts_only"]
+            ],
+            3,
+        ),
+        "",
+        "- Neighbour-gap columns that alone separate new injected entries from recorded ones of the same kind "
+        "(ROC-AUC below 0.3 or above 0.7), in either ledger:",
+        "",
+        _md(gaps[(gaps["auc_new_vs_recorded"] < 0.3) | (gaps["auc_new_vs_recorded"] > 0.7)], 3),
+        "",
+        _source("outputs/tables/replication_distinguishability.csv", "outputs/tables/replication_neighbour_gaps.csv"),
         "",
     ]
 

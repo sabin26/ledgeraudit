@@ -690,3 +690,19 @@ threshold or metric; analyses added after the test evaluation are labelled explo
 - **Effect.** None on any result: no rule or feature reads the label.
 - **Note.** The first-ledger intervals in `replication_comparison` come from the between-ledger bootstrap, so they
   can differ from `main_metrics` and `layer3_increment` in the third decimal (e.g. 0.700 against 0.703).
+
+### D-74 The second ledger's distinguishability signal is the slot rule's timing, kept as it is
+- **Finding.** On the second ledger, artefact columns beside document kind add 0.027 ROC-AUC (95 % CI 0.003-0.055)
+  on new injected entries. Dropping any one artefact column leaves 0.025-0.027, so no single column carries it.
+  Per document kind, new invoices and credit notes sit about half as far from their neighbouring vouchers as
+  recorded ones, in both ledgers, as do the identifier gaps of new customer receipts on the first ledger
+  (`replication_neighbour_gaps`): splitting one recorded gap at 20-80 % (D-29)
+  gives the new entry two shorter gaps by construction. On the first ledger the pre-registered logistic test did
+  not register it (delta -0.006); on the second it did.
+- **Decision.** Keep the injector and the pre-registered test unchanged, report the signal and its cause.
+- **Reason.** No feature, rule or analytic reads the distance to a neighbouring voucher (features are date-level;
+  the audit-trail analytics look only for regressions of 60 s or more), so the signal cannot raise any reported
+  recall. Re-drawing the slots would change every injected world after the results are known.
+- **Future work.** Draw the new entry's gaps from the recorded gap distribution and shift the later vouchers,
+  instead of splitting one gap.
+

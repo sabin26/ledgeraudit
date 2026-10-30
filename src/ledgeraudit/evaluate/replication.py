@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from matplotlib.ticker import PercentFormatter
+from sklearn.metrics import roc_auc_score
 
 from ledgeraudit import baseline as base
 from ledgeraudit.baseline_sampling import sampling
@@ -31,11 +32,13 @@ from ledgeraudit.evaluate.run import (
     per_type,
     sampling_comparison,
 )
+from ledgeraudit.inject import worlds
 from ledgeraudit.inject.catalogue import SUBTLE
+from ledgeraudit.inject.distinguish import artefact_features
 from ledgeraudit.inject.pipeline import world_specs
 from ledgeraudit.models.bundle import load_bundle
 from ledgeraudit.parallel import Pool
-from ledgeraudit.paths import models_dir
+from ledgeraudit.paths import models_dir, worlds_dir
 from ledgeraudit.registry import load_registry
 from ledgeraudit.report.figures import CATEGORICAL, INK_SECONDARY, new_figure, save_figure
 from ledgeraudit.report.tables import write_table
@@ -171,6 +174,44 @@ def _entry_level(
     return rows
 
 
+NEIGHBOUR_GAPS = ("seconds_since_prev", "seconds_since_next", "uuid_ms_gap_prev", "uuid_ms_gap_next")
+
+
+def neighbour_gaps(c: Context, ledger: str, min_new: int = 5) -> pd.DataFrame:
+    """New injected entries against recorded ones of the same document kind in test replicate 1, on each column
+    that measures the distance to the neighbouring vouchers: medians and the ROC-AUC of the column alone (0.5 = no
+    difference, below 0.5 = new entries sit closer to their neighbours). The rows the distinguishability test
+    uses: the test split and the new entries, without the recorded entries an injection changed."""
+    directory = worlds_dir(c) / "test-r01"
+    tables = worlds.load_tables(c.tagged, directory)
+    new = set(worlds.load_frame(directory, "new_entries")["entry_id"])
+    changed = set(worlds.load_frame(directory, "labels")["entry_id"]) - new
+    split = c.splits
+    lines = c.tagged["journal_lines"]
+    vocabulary = set(lines.loc[lines["entry_id"].isin(c.train_entries), "description"])
+    feats = artefact_features(tables, set(split.loc[split["split"] == "test", "entry_id"]) | new, vocabulary)
+    feats = feats[~feats["entry_id"].isin(changed)]
+    feats["new"] = feats["entry_id"].isin(new)
+    rows = []
+    for kind, group in feats.groupby("document_kind"):
+        if group["new"].sum() < min_new:
+            continue
+        for column in NEIGHBOUR_GAPS:
+            rows.append(
+                {
+                    "ledger": ledger,
+                    "document_kind": kind,
+                    "column": column,
+                    "new_entries": int(group["new"].sum()),
+                    "recorded_entries": int((~group["new"]).sum()),
+                    "median_new": float(group.loc[group["new"], column].median()),
+                    "median_recorded": float(group.loc[~group["new"], column].median()),
+                    "auc_new_vs_recorded": float(roc_auc_score(group["new"], group[column])),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 def _figure(types: pd.DataFrame, ctx: Context) -> None:
     fig, ax = new_figure(10, 3.8)
     x = np.arange(len(types))
@@ -234,6 +275,14 @@ def run(ctx: Context) -> None:
         "replication_distinguishability",
         LABEL + "distinguishability of injected entries in the second ledger's first test replicate "
         "(cross-validated ROC-AUC on artefact columns, chance = 0.5)",
+        digits=3,
+    )
+    write_table(
+        pd.concat([neighbour_gaps(c, n) for n, c in zip(LEDGERS, (ctx, rep), strict=True)], ignore_index=True),
+        out,
+        "replication_neighbour_gaps",
+        LABEL + "distance of new injected entries to their neighbouring vouchers against recorded entries of the "
+        "same kind, test replicate 1 of each ledger (ROC-AUC of the column alone; below 0.5 = closer)",
         digits=3,
     )
 
