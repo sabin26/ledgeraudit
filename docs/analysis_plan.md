@@ -242,6 +242,5 @@ hyperparameters and calibration method and choose tau on the validation world.
    - the sizes of the search spaces behind the choices (`search_space_complexity`; exact counts, no data).
 
    The judgement that would favour an alternative was fixed here before any alternative's test result was read:
-   a higher validation average precision than the
-   pre-registered model of the same inputs, and at the framework level, a higher recall on the violations
-   Layers 1 + 2 miss without more clean-world false positives.
+   a higher validation average precision than the pre-registered model of the same inputs, and at the framework
+   level, a higher recall on the violations Layers 1 + 2 miss without more clean-world false positives.

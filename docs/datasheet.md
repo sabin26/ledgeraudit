@@ -37,6 +37,21 @@ covers the hybrid dataset the project builds from them. See also `docs/data_prov
 - **Who was involved.** No human participants; no consent required.
 - **Time frame.** Simulated FY 2083/84; extracted 2026-10-29.
 
+## Validation: who checked what
+
+| Check | Performed by | Evidence |
+|---|---|---|
+| Entry, VAT, TDS, posting, stock-valuation and audit-trail logic at the time of each transaction | the source accounting system's own validation (the simulated trading went through its API) | DATASET.md, provenance |
+| File integrity: SHA-256 of the 32 files, checked before every run | the researcher, automated (`ledgeraudit.io`) | `../dataset/MANIFEST.sha256`; manifest hash in every run record |
+| Schema: types, key uniqueness, referential integrity | the researcher, automated (pandera, `ledgeraudit.schema`) | the load step; `tests/test_schema.py` |
+| 39 baseline integrity facts (the negative class is clean) | the researcher, automated, porting `dataset/extraction/verify.py` | `outputs/tables/baseline_checks.*` (39 of 39 pass) |
+| Cleaning counts (36,231 entries, 166,516 lines, 30,611 invoices, 331 days) | the researcher, automated; the pipeline stops on any other count | `outputs/tables/cleaning_log.*` |
+| Injected violations leave no artefact signal | the researcher, automated distinguishability test | `outputs/tables/distinguishability.*` |
+| Reproducibility: a second full run identical file by file | the researcher, automated (`make reproduce-check`) | `scripts/compare_runs.py` |
+
+No independent third party (auditor, the SME or the system's other developers) validated the dataset or the
+labels; this is a limitation (`docs/threats_to_validity.md`).
+
 ## Preprocessing
 
 - Burst days removed from the analysed population (`outputs/tables/cleaning_log.*`); deterministic checks still

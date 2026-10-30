@@ -585,3 +585,81 @@ threshold or metric; analyses added after the test evaluation are labelled explo
   `tests/test_inject.py` (hypothesis property test of `series_numbers` against `SERIES_RE`),
   `tests/test_sampling_metrics.py` (batched against one-at-a-time bootstraps, with ties, NaN statistics and empty
   replicates). On the full audit trail the column-wise payloads equal the row-by-row ones byte for byte.
+
+## Exploratory alternatives (after the test evaluation; `docs/analysis_plan.md` §12 item 9)
+
+### D-66 Implement the alternatives rather than only discuss them
+- **Decision.** Supervisor feedback (2026-10-30) asked for model optimisation techniques, uncertainty handling, a
+  fuzzy-logic / genetic-algorithm hybrid and the computational-complexity argument behind Bayesian graphical
+  models. Each is implemented as an alternative in a separate `alternatives` step, so the comparison with rules +
+  XGBoost rests on results rather than on argument alone. The step reuses the pre-registered machinery: the same
+  features, folds, calibration choice (`calibrate`), F2 threshold within the review capacity, the framework rule
+  and `evaluate_refit`.
+- **Alternatives.** Discuss them in the literature review only; or replace the pre-registered design.
+- **Reason.** A literature-only treatment would leave "why not fuzzy logic or a GA?" answered by assertion;
+  replacing the design after the test results were known would break the pre-registration. The criterion for
+  preferring an alternative was committed before any alternative's test result was read (commit 0360e8c).
+- **Evidence.** `outputs/tables/alternatives_validation.*`, `alternatives_test.*`, `search_comparison.*`.
+
+### D-67 Hyperparameter search strategies
+- **Decision.** Random search, a real-coded genetic algorithm (population 8, tournament 2, BLX-0.3 crossover,
+  Gaussian mutation, one elite) and GP-EI Bayesian optimisation (Matern 5/2, 2,000 random candidates plus local
+  perturbations), 32 proposals each, over a 7-parameter box that also frees the three parameters the grid held
+  fixed (subsample, column sample, L2 penalty). The GA and Bayesian optimisation start from the first 8
+  random-search points, so the strategies differ only in how they continue. Objective: the grid's own (mean AP
+  over the four expanding-window folds); the model seed is the grid's.
+- **Alternatives.** Optuna/TPE (a new dependency); a larger budget.
+- **Evidence.** Every strategy beat the grid's best CV AP within 4-18 proposals, by 0.002-0.014. On validation
+  the gains shrink or reverse: Bayesian optimisation, the best by CV for both models, is the worst on validation
+  (0.662 vs grid 0.663 ledger-only; 0.905 vs 0.908 integrated): selecting the maximum of a noisy objective
+  over-fits the folds. For the integrated model, random search gives the same recall (0.941 vs 0.940) and the
+  same recall on the violations the rules miss (0.742 vs 0.740) with fewer false positives (2.7 vs 6.3 per 1,000
+  negatives; 21 vs 47 clean-world flags). It meets the pre-specified criterion; the AP and recall differences are
+  within noise, the false-positive difference is not. The pre-registered model stays the reported one; the
+  wider search is the configuration to prefer in future use, alongside D-47's flag restriction.
+
+### D-68 Genetic fuzzy system
+- **Decision.** A Pittsburgh-style genetic fuzzy system (Cordón et al. 2001; Ishibuchi et al. 1995): inputs on
+  their train-percentile scale; three terms per input in a Ruspini partition whose peaks the GA learns; 15 rules
+  of "IF ... THEN violation (weight)", each antecedent don't care / low / medium / high; product t-norm, max
+  aggregation; fitness = train AP minus 0.01 x the share of active antecedents. Population 80, 200 generations,
+  tournament 3, two elites. Inputs: the 12 ledger features with the largest total gain in the pre-registered
+  ledger-only XGBoost (train-only information).
+- **Alternatives.** A hand-written fuzzy rule base (researcher bias, no learning); a complete rule grid (3^12 =
+  531,441 rules; `search_space_complexity`); all 96 features (3^96 rules).
+- **Reason for the size.** In development, 8 inputs / 10 rules / 50 generations was still improving (train AP
+  0.31); at 200 generations 8 inputs levelled off at 0.36 (validation AP 0.39) and 12 inputs / 15 rules at 0.42
+  (0.44). The larger setting was kept so the comparison does not rest on an under-trained fuzzy system. Only
+  train and validation were looked at.
+- **Evidence.** Validation AP 0.441 vs 0.663 for ledger-only XGBoost; as Layer 3, recall on the violations the
+  rules miss 0.352 vs 0.660, with fewer false positives (2.4 vs 6.4 per 1,000). Its rules are readable but long
+  (up to 11 antecedents), so the interpretability gain over XGBoost + SHAP is partial.
+
+### D-69 Naive Bayes as the tractable Bayesian network
+- **Decision.** Gaussian naive Bayes on normal-scored ledger features (missing = 0, as for the unsupervised
+  detectors). Exact inference in a Bayesian network of free structure is NP-hard (Cooper 1990) and structure
+  learning NP-complete (Chickering 1996); there are about 10^1537 DAGs over the 97 variables
+  (`search_space_complexity`). Naive Bayes fixes the structure, so inference is linear.
+- **Evidence.** Validation AP 0.195; as Layer 3, 40 false positives per 1,000 and 314 clean-world flags. The
+  independence assumption does not hold for ledger features (amount, VAT and lines move together).
+
+### D-70 Conformal prediction on the framework model's score
+- **Decision.** Conformal outlier p-values (Bates et al. 2023) with the clean validation entries as reference,
+  flagged at alpha 0.01 / 0.05 / 0.10 or by Benjamini-Hochberg at q 0.05 / 0.10 / 0.20; label-conditional
+  prediction sets (Vovk et al. 2005) at alpha 0.05 / 0.10. The uncalibrated score is used: the model was fitted
+  on train only, so validation is a proper calibration set.
+- **Evidence.** Realised false-positive rates sit just above alpha (0.016 / 0.056 / 0.105 on the test
+  replicates; the same on the clean world) because the guarantee needs exchangeability and the test months follow
+  the validation months. Benjamini-Hochberg flags nothing on the clean world at any q, but its realised FDR on the
+  test replicates exceeds q (0.18 at q = 0.10). At alpha 0.05, 29 % of entries get the uncertain set {clean,
+  violation}; 0.4 % of them are violations.
+
+### D-71 Fuzzy linguistic risk grades
+- **Decision.** The framework model's calibrated probability expressed as memberships in unlikely / possible /
+  likely / very likely: trapezoids from breakpoints 0.10, 0.25, 0.40, 0.60, 0.75, 0.90, which sum to 1
+  (Zadeh 1975). The breakpoints are researcher-set and configurable; they are a presentation layer and change no
+  flag.
+- **Evidence.** Observed violation rates per grade: 0.4 % (unlikely), 26 % (possible), 98 % (very likely);
+  "likely" holds 0.6 entries per replicate because isotonic calibration leaves few probabilities in 0.6-0.75.
+  For 99.8 % of "possible" entries the bootstrap interval ends fall in different grades, against 13 % for
+  "very likely": the grade itself carries the uncertainty.

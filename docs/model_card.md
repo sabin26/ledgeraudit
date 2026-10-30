@@ -17,6 +17,10 @@ them with their run IDs.
   "requires professional review".
 - **Comparators.** Isolation Forest (Liu, Ting and Zhou 2008), ECOD (Li et al. 2023), L2-regularised logistic
   regression, XGBoost on ledger features only, IF + XGBoost, XGBoost without document-kind features.
+- **Alternatives considered (exploratory).** Random search, a genetic algorithm and Bayesian optimisation in
+  place of the grid; a genetic fuzzy system and naive Bayes in place of XGBoost (`alternatives_validation.*`,
+  `alternatives_test.*`, D-66 to D-69). None beats the reported model on detection; a wider random search gives
+  the same recall with fewer false positives (D-67).
 - **Version.** Trained by the `train` step; hyperparameters in `outputs/tables/hyperparameters.*`; the run
   record in `outputs/runs/` holds the config, package versions and seeds. The model bundle
   (`outputs/work/models/`) records its SHA-256 and package versions and is refused on any mismatch; each XGBoost
@@ -78,3 +82,7 @@ kind; 95 % CIs from a replicate-stratified bootstrap (`docs/analysis_plan.md` §
 - Injection selection (some document kinds receive more violations than their natural share) is a design bias;
   the ablation without document-kind features measures its effect.
 - The model is not retrained over time; drift in a real ledger would require monitoring and recalibration.
+- Uncertainty beyond the probability interval (exploratory, D-70, D-71): conformal p-values can bound the
+  false-positive rate of Layer 3 flags, but the bound held only approximately here (0.016 realised at a target of
+  0.01) because test months are not exchangeable with the calibration months; linguistic grades restate the
+  calibrated probability in words, and their observed violation rates (0.4 %, 26 %, 98 %) match the grades.

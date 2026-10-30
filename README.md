@@ -37,6 +37,7 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 | `features` | point-in-time entry features for every world |
 | `train` | Isolation Forest, ECOD, logistic regression and XGBoost on train; calibration and thresholds on validation |
 | `evaluate` | test-replicate metrics with CIs, the sampling baseline and H1 verdict, ablations, robustness, error analysis |
+| `alternatives` | exploratory alternatives: random / genetic / Bayesian hyperparameter search vs the grid, a genetic fuzzy system and naive Bayes as Layer 3, conformal false-positive control and prediction sets, fuzzy linguistic risk grades, search-space sizes |
 | `explain` | SHAP, stability and fidelity, transparent vs opaque outputs and the H2 rubric, false-positive analysis |
 | `tableau` | tidy CSV extracts for the dashboard in `outputs/tableau/` (`docs/tableau_dashboard_spec.md`) |
 | `report` | `outputs/findings/findings.*`, `violation_report.html`, ablation and runtime tables, `outputs/results_summary.md` |
@@ -53,6 +54,7 @@ Code layout (`src/ledgeraudit/`):
 - `inject/`: the violation catalogue and the worlds.
 - `features/` and `models/`, the latter including the typed model bundle (`models/bundle.py`).
 - `evaluate/`: metrics, loading of scored worlds, exploratory analyses and robustness.
+- `alternatives/`: search strategies, the genetic fuzzy system, conformal prediction and the complexity counts.
 - `explain/`: SHAP and the H2 outputs.
 - `report/`: tables, figures, Tableau extracts, the findings report and the results summary.
 - `paths.py`: where intermediate artefacts live under `outputs/work/`.

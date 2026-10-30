@@ -18,6 +18,14 @@ def evaluate(ctx: Context) -> None:
     run(ctx)
 
 
+def alternatives(ctx: Context) -> None:
+    """Exploratory alternatives: search strategies, a genetic fuzzy system, naive Bayes, conformal prediction and
+    linguistic risk grades."""
+    from ledgeraudit.alternatives.main import run
+
+    run(ctx)
+
+
 def explain(ctx: Context) -> None:
     """SHAP, stability and fidelity, transparent vs opaque outputs, the H2 rubric and false-positive analysis."""
     from ledgeraudit.explain.main import run
@@ -26,6 +34,7 @@ def explain(ctx: Context) -> None:
 
 
 __all__ = [
+    "alternatives",
     "analytics",
     "baseline",
     "eda",

@@ -52,3 +52,35 @@ Simon (1955), from the same list, is real and verified.
 | `nigrini2012` | first-digit analysis (L2-BEN-01) |
 | `mitchell2019modelcards`, `gebru2021datasheets`, `wang2022explanations`, `nist2023airmf` | model card, datasheet, H2 |
 | `huang2025`, `freiman2022`, `debreceny2010`, `zupan2020`, `bakumenko2022`, `schreyer2019`, `jensen1976`, `simon1955`, `tversky1974` | verified for the thesis text; not used by the code |
+
+## Added on 2026-10-30 for the exploratory alternatives
+
+Each DOI was resolved on doi.org and its BibTeX taken from the DOI record (Crossref metadata); entries without a
+DOI were checked on the publisher's page.
+
+| Reference | Identifier | Used for |
+|---|---|---|
+| Zadeh (1965), *Information and Control* 8(3), 338-353 | doi:10.1016/S0019-9958(65)90241-X | fuzzy sets |
+| Zadeh (1975), *Information Sciences* 8(3), 199-249 | doi:10.1016/0020-0255(75)90036-5 | linguistic variables (risk grades) |
+| Cordón, Herrera, Hoffmann and Magdalena (2001), *Genetic Fuzzy Systems*, World Scientific | doi:10.1142/4177 | genetic fuzzy systems |
+| Herrera (2008), *Evolutionary Intelligence* 1(1), 27-46 | doi:10.1007/s12065-007-0001-5 | genetic fuzzy systems: taxonomy |
+| Ishibuchi, Nozaki, Yamamoto and Tanaka (1995), *IEEE Transactions on Fuzzy Systems* 3(3), 260-270 | doi:10.1109/91.413232 | GA-selected fuzzy if-then rules for classification |
+| Holland (1992), *Adaptation in Natural and Artificial Systems*, MIT Press (first published 1975) | doi:10.7551/mitpress/1090.001.0001 | genetic algorithms |
+| Bergstra and Bengio (2012), *JMLR* 13(10), 281-305 | jmlr.org/papers/v13/bergstra12a.html (no DOI) | random search |
+| Snoek, Larochelle and Adams (2012), *NeurIPS* 25 | papers.nips.cc (no DOI) | Bayesian optimisation |
+| Cooper (1990), *Artificial Intelligence* 42(2-3), 393-405 | doi:10.1016/0004-3702(90)90060-D | NP-hardness of exact Bayesian-network inference |
+| Chickering (1996), in *Learning from Data*, Springer, 121-130 | doi:10.1007/978-1-4612-2404-4_12 | NP-completeness of Bayesian-network structure learning |
+| Hyafil and Rivest (1976), *Information Processing Letters* 5(1), 15-17 | doi:10.1016/0020-0190(76)90095-8 | NP-completeness of optimal decision trees (why trees are grown greedily) |
+| Robinson (1973), in Harary (ed.) *New Directions in the Theory of Graphs*, Academic Press, 239-273 | no DOI; cited by OEIS A003024 | the labelled-DAG recurrence |
+| OEIS A003024 | oeis.org/A003024 | DAG counts and the recurrence, checked against `complexity.dag_count` |
+| Bates, Candès, Lei, Romano and Sesia (2023), *Annals of Statistics* 51(1), 149-178 | doi:10.1214/22-AOS2244 | conformal outlier p-values |
+| Benjamini and Hochberg (1995), *JRSS B* 57(1), 289-300 | doi:10.1111/j.2517-6161.1995.tb02031.x | false discovery rate |
+| Vovk, Gammerman and Shafer (2005), *Algorithmic Learning in a Random World*, Springer | doi:10.1007/b106715 | conformal prediction, label-conditional sets |
+| Laxhammar (2014), in *Conformal Prediction for Reliable Machine Learning*, Elsevier, 71-97 | doi:10.1016/B978-0-12-398537-8.00004-3 | conformal anomaly detection |
+| Hüllermeier and Waegeman (2021), *Machine Learning* 110(3), 457-506 | doi:10.1007/s10994-021-05946-3 | aleatoric and epistemic uncertainty |
+| Comunale and Sexton (2005), *Journal of Emerging Technologies in Accounting* 2(1), 1-15 | doi:10.2308/jeta.2005.2.1.1 | fuzzy logic in audit materiality (case study) |
+| Chang, Tsai, Shih and Hwang (2008), *Expert Systems with Applications* 35(3), 1053-1067 | doi:10.1016/j.eswa.2007.08.057 | fuzzy audit detection-risk assessment (case study) |
+| Mehdary, Chehri, Jakimi and Saadane (2024), *Sensors* 24(4), 1230 | doi:10.3390/s24041230 | GA-tuned XGBoost for fraud detection (case study) |
+
+Robinson (1977, doi:10.1007/BFb0069178) counts *unlabelled* acyclic digraphs and is not the source of the
+recurrence used; it is not cited.

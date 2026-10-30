@@ -49,7 +49,19 @@ def run_provenance(outputs: Path, runs: dict[str, str]) -> pd.DataFrame:
     return table
 
 
-STEPS = ("baseline", "eda", "rules", "analytics", "inject", "features", "train", "evaluate", "explain", "tableau")
+STEPS = (
+    "baseline",
+    "eda",
+    "rules",
+    "analytics",
+    "inject",
+    "features",
+    "train",
+    "evaluate",
+    "alternatives",
+    "explain",
+    "tableau",
+)
 
 
 def step_timings(outputs: Path, current: dict[str, float]) -> dict[str, float]:
@@ -145,6 +157,115 @@ def _exploratory(t: Path, table: Any) -> list[str]:
     return lines
 
 
+def _alternatives(t: Path, table: Any) -> list[str]:
+    """Alternatives to the design (docs/analysis_plan.md §12 item 9), each from its table."""
+    if not (t / "alternatives_test.csv").exists():
+        return []
+    search = table("search_comparison")[
+        [
+            "model",
+            "method",
+            "proposals",
+            "best_cv_average_precision",
+            "grid_best_cv_average_precision",
+            "difference_to_grid",
+            "proposals_to_reach_grid_best",
+            "validation_average_precision",
+        ]
+    ]
+    validation = table("alternatives_validation")[
+        ["candidate", "tuning", "validation_average_precision", "validation_brier", "framework_tau"]
+    ]
+    test = table("alternatives_test")
+    test_view = test[["candidate"]].copy()
+    test_view["framework recall (95 % CI)"] = [
+        _ci(r, "framework_recall", "recall_ci_low", "recall_ci_high") for _, r in test.iterrows()
+    ]
+    for column in (
+        "layer3_incremental_recall",
+        "subtle_type_recall",
+        "entry_precision",
+        "fp_per_1000_negatives",
+        "clean_world_flags",
+        "test_average_precision",
+    ):
+        test_view[column] = test[column]
+    rules = table("fuzzy_rule_base").sort_values("weight", ascending=False, kind="stable")
+    outlier = table("conformal_outlier")[
+        [
+            "procedure",
+            "level",
+            "test_false_positive_rate",
+            "test_false_discovery_rate",
+            "flags_per_replicate",
+            "layer3_violation_recall",
+            "framework_violation_recall",
+            "clean_world_false_positive_rate",
+        ]
+    ]
+    return [
+        "## Alternatives to the design (exploratory, post hoc)",
+        "",
+        "Added after supervisor feedback (`docs/analysis_plan.md` §12 item 9). Every alternative was chosen, "
+        "calibrated and thresholded on train and validation as the pre-registered models were; the test replicates "
+        "were used once. Nothing here changes a pre-registered number or the H1 verdict.",
+        "",
+        "- Hyperparameter search at an equal budget (cross-validation inside train):",
+        "",
+        _md(search, 4),
+        "",
+        _source("outputs/tables/search_comparison.csv", "outputs/figures/search_convergence.png"),
+        "",
+        "- Layer 3 candidates on the validation world (where every choice was made):",
+        "",
+        _md(validation, 4),
+        "",
+        _source("outputs/tables/alternatives_validation.csv"),
+        "",
+        "- The framework with each candidate as Layer 3, on the test replicates and the clean world:",
+        "",
+        _md(test_view, 3),
+        "",
+        _source("outputs/tables/alternatives_test.csv", "outputs/figures/alternatives_comparison.png"),
+        "",
+        "- Rule base learned by the genetic fuzzy system (inputs as train percentiles):",
+        "",
+        _md(rules, 3),
+        "",
+        _source(
+            "outputs/tables/fuzzy_rule_base.csv",
+            "outputs/tables/fuzzy_membership_functions.csv",
+            "outputs/figures/fuzzy_ga_convergence.png",
+        ),
+        "",
+        "- Conformal false-positive and false-discovery control on the framework model's score (reference: clean "
+        "validation entries):",
+        "",
+        _md(outlier, 4),
+        "",
+        _source("outputs/tables/conformal_outlier.csv", "outputs/figures/conformal_fpr.png"),
+        "",
+        "- Label-conditional conformal prediction sets:",
+        "",
+        _md(table("conformal_prediction_sets"), 4),
+        "",
+        _source("outputs/tables/conformal_prediction_sets.csv"),
+        "",
+        "- Fuzzy linguistic grades of the calibrated probability:",
+        "",
+        _md(table("linguistic_grades"), 4),
+        "",
+        _source("outputs/tables/linguistic_grades.csv"),
+        "",
+        "- Sizes of the search spaces behind the design choices (exact counts):",
+        "",
+        _md(table("search_space_complexity"), 1),
+        "",
+        _source("outputs/tables/search_space_complexity.csv"),
+        "",
+    ]
+
+
 def build(outputs: Path, timings: dict[str, float]) -> str:
     t = outputs / "tables"
 
@@ -153,7 +274,17 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
 
     runs = {
         step: latest_run(outputs, step)
-        for step in ("baseline", "eda", "layer1_natural", "layer2_natural", "inject", "train", "evaluate", "explain")
+        for step in (
+            "baseline",
+            "eda",
+            "layer1_natural",
+            "layer2_natural",
+            "inject",
+            "train",
+            "evaluate",
+            "alternatives",
+            "explain",
+        )
     }
     ev = _metrics(outputs, "evaluate")
     main = table("main_metrics").set_index("detector")
@@ -419,6 +550,7 @@ def build(outputs: Path, timings: dict[str, float]) -> str:
     ]
 
     lines += _exploratory(t, table)
+    lines += _alternatives(t, table)
 
     # Leakage check
     lines += [

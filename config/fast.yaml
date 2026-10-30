@@ -30,5 +30,15 @@ evaluation:
   leave_one_type_out: [V24]
   burst_days_kept: false
 
+alternatives:
+  search:
+    budget: 5
+    initial: 3
+    space:
+      n_estimators: {low: 50, high: 100, integer: true, step: 50}
+  fuzzy:
+    population: 10
+    generations: 3
+
 explain:
   random_k_repeats: 3
