@@ -84,3 +84,35 @@ DOI were checked on the publisher's page.
 
 Robinson (1977, doi:10.1007/BFb0069178) counts *unlabelled* acyclic digraphs and is not the source of the
 recurrence used; it is not cited.
+
+## Added on 2026-10-31 for the report
+
+Each DOI was resolved through the Crossref API and its fields taken from the record; the claims made in the report
+rest on the abstract (Crossref or arXiv) where one was available, and only on the title otherwise (marked "title").
+
+| Reference | Identifier | Used for |
+|---|---|---|
+| Hevner, March, Park and Ram (2004), *MIS Quarterly* 28(1), 75-106 | doi:10.2307/25148625 | design-science research (Chapter 3) |
+| Nosek, Ebersole, DeHaven and Mellor (2018), *PNAS* 115(11), 2600-2606 | doi:10.1073/pnas.1708274114 | pre-registration, including with preexisting data (Chapter 3) |
+| Kaufman, Rosset, Perlich and Stitelman (2012), *ACM TKDD* 6(4), 1-21 | doi:10.1145/2382577.2382579 | leakage (Chapter 3) |
+| Appelbaum, Kogan and Vasarhelyi (2017), *Auditing: A Journal of Practice & Theory* 36(4), 1-27 | doi:10.2308/ajpt-51684 | big data and audit analytics (Chapter 2) |
+| Bao, Ke, Li, Yu and Zhang (2020), *Journal of Accounting Research* 58(1), 199-235 | doi:10.1111/1475-679X.12292 | machine-learning fraud prediction, ranking-based evaluation (Chapter 2) |
+| Bertomeu, Cheynel, Floyd and Pan (2021), *Review of Accounting Studies* 26(2), 468-519 | doi:10.1007/s11142-020-09563-8 | machine learning for misstatements (title) |
+| Zhang, Cho and Vasarhelyi (2022), *International Journal of Accounting Information Systems* 46, 100572 | doi:10.1016/j.accinf.2022.100572 | explainable AI in auditing (title) |
+| Parasuraman and Manzey (2010), *Human Factors* 52(3), 381-410 | doi:10.1177/0018720810376055 | automation bias and complacency (Chapter 8) |
+| Efron and Tibshirani (1993), *An Introduction to the Bootstrap*, Springer US | doi:10.1007/978-1-4899-4541-9 | bootstrap intervals (Chapter 3) |
+| Kumar, Venkatasubramanian, Scheidegger and Friedler (2020), accepted to ICML 2020 | arXiv:2002.11097 | problems of Shapley-value feature importance (Chapter 2) |
+| Government of Nepal (2018), *The Privacy Act, 2075 (2018)*, Act No. 14 of 2075, English text by the Nepal Law Commission | official PDF linked from lawcommission.gov.np; local copy `sources/official/privacy-act-2075-en-lawcommission.pdf` | data protection: s.12 (privacy of data, p.8), s.23 (collection of personal information, pp.12-13), s.26 (use without consent, p.14) (Chapter 8) |
+
+## Added on 2026-10-31 (report, round 3)
+
+Identifiers resolved as in the previous section; the legal and professional sources are held locally in
+`sources/official/` and their facts recorded in `sources/SOURCES.md`.
+
+| Reference | Identifier | Used for |
+|---|---|---|
+| Alles, Kogan and Vasarhelyi (2008), *Journal of Information Systems* 22(2), 195-214 | doi:10.2308/jis.2008.22.2.195 | continuous auditing in practice (Chapter 2) |
+| Venable, Pries-Heje and Baskerville (2016), *European Journal of Information Systems* 25(1), 77-89 | doi:10.1057/ejis.2014.36 | artificial and summative evaluation in design science (Chapter 3) |
+| Saunders, Lewis and Thornhill (2019), *Research Methods for Business Students*, 8th edn, Pearson | ISBN 9781292208787 | research philosophy and approach (Chapter 3) |
+| Government of Nepal (2008), *The Electronic Transactions Act, 2063 (2008)*, Act No. 27 of 2063, English text | UNODC SHERLOC PDF; local copies of the English and Nepali texts | legal standing of electronic records (ss.4, 7) and the offence of altering data (s.46) (Chapter 8) |
+| IESBA (2020), *Exploring the IESBA Code, Installment 11: A Focus on Bias*, IFAC | IFAC publication page; local copy | automation bias in the Code of Ethics (Chapter 8) |

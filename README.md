@@ -45,6 +45,11 @@ Single steps run with `make <step>` or `uv run ledgeraudit <step>`:
 | `tableau` | tidy CSV extracts for the dashboard in `outputs/tableau/` (`docs/tableau_dashboard_spec.md`) |
 | `report` | `outputs/findings/findings.*`, `violation_report.html`, ablation and runtime tables, `outputs/results_summary.md` |
 
+`make dashboard` then writes the Tableau workbook `outputs/dashboards/ledgeraudit_dashboards.twb` (three
+dashboards, eight sheets) from those extracts with `scripts/build_tableau_workbook.py`, and a packaged copy,
+`ledgeraudit_dashboards.twbx`, that holds the extracts it reads, for Tableau Cloud or another computer; neither is
+part of `make all` or `make reproduce-check`.
+
 Notebooks in `notebooks/` are thin wrappers around the same package functions.
 
 `inject` and the robustness analyses in `evaluate` build worlds in `n_jobs` worker processes

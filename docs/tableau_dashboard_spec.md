@@ -58,3 +58,31 @@ Relationships: `findings.entry_id` = `entry_risk_scores.entry_id` (filter `world
   entry's findings table.
 - Colour: the categorical order and the sequential and diverging palettes of `src/ledgeraudit/report/figures.py`
   (colour-blind-safe); text in neutral ink, never in a series colour; one y-axis per chart.
+
+## Generated workbook
+
+`make dashboard` (`scripts/build_tableau_workbook.py`) writes `outputs/dashboards/ledgeraudit_dashboards.twb` from
+the extracts, in the 18.1 format of Tableau Desktop 2025.3, and a packaged copy, `ledgeraudit_dashboards.twbx`, that
+holds the seven extracts it reads under `Data/tableau/` (for Tableau Cloud or another computer, where the paths of
+`outputs/tableau/` do not exist). Each connection carries Tableau's column metadata. It contains three dashboards
+and eight sheets:
+
+- **Findings:** *Findings by rule* (sheet 1, rules grouped by whether they flag on their own), *Rule coverage*
+  (sheet 3), and *Findings by month* and *Net sales by month* (sheet 2 as two sheets).
+- **Model evaluation:** *Detection by type* (sheet 5, detectors in the order and under the names of the results
+  tables) and *Framework vs sampling* (sheet 6, one mark per replicate).
+- **Entry risk and drivers:** *Entry risk by document kind* (mean calibrated probability for entries with and without
+  an injected violation, over the clean world and the test replicates) and *Global drivers* (sheet 8, all 20
+  features).
+
+Not generated, to be added in Tableau if needed: dashboard 3 as specified (sheet 7 with its action filter from
+sheet 4, and the `shap_local` extract it reads), the shared filter row, the tau reference line and the strip plot of
+sheet 4, custom tooltips, the median marks of sheet 6, and the layer, testability reason and highlighting of sheet 3.
+Sheet 8 shows all features rather than the top 15, on the third dashboard rather than under sheets 5 and 6. The
+provenance line appears once on each dashboard. The file passes Tableau's published workbook schema (2026.1) with
+the `explain-data` element treated as optional, as a workbook saved by Tableau Desktop 2025.3 also omits it.
+
+The packaged copy was published to Tableau Cloud on 31 October 2026 (screenshots in the report: Figure 5.2 and
+Figures G.1 and G.2). Two faults showed only there: the unpackaged workbook was refused because Tableau Cloud could
+not resolve the fields of two sorts, and the colour maps were ignored until each data source declared the field
+instances they refer to, as workbooks saved by Tableau do.

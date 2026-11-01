@@ -6,7 +6,7 @@ RUN = PYTHONHASHSEED=0 $(UV) run --frozen ledgeraudit
 # A second, independent run for `make reproduce-check`, compared file by file with outputs/.
 RERUN ?= .cache/rerun-outputs
 
-.PHONY: setup baseline eda rules analytics inject features train evaluate alternatives replicate explain tableau report all smoke reproduce-check check test lint typecheck clean-outputs
+.PHONY: setup baseline eda rules analytics inject features train evaluate alternatives replicate explain tableau dashboard report all smoke reproduce-check check test lint typecheck clean-outputs
 
 setup:
 	$(UV) sync --frozen
@@ -46,6 +46,11 @@ explain:
 
 tableau:
 	$(RUN) tableau
+
+# The Tableau workbook and a packaged copy holding its extracts (outputs/dashboards/), generated from the extracts
+# of `make tableau`.
+dashboard:
+	$(UV) run --frozen python scripts/build_tableau_workbook.py
 
 report:
 	$(RUN) report
