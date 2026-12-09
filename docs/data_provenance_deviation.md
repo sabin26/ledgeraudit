@@ -16,7 +16,7 @@ A **system-generated simulated SME ledger**, combined with controlled synthetic 
 **hybrid** dataset (`../dataset/DATASET.md`):
 
 - **Source.** A read-only SQL extraction (server in `super-read-only` mode) from a local installation of
-  the candidate's IRD-compliant accounting system, database `ird_perf`. No feature or module was added
+  the candidate's accounting system (not yet verified by IRD), database `ird_perf`. No feature or module was added
   to the system to produce the export.
 - **How the records came to exist.** During the system's performance testing (October 2026), a
   load-simulation client traded one fictitious VAT-registered hardware trader (three branches, 8,000

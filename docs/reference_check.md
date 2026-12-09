@@ -116,3 +116,26 @@ Identifiers resolved as in the previous section; the legal and professional sour
 | Saunders, Lewis and Thornhill (2019), *Research Methods for Business Students*, 8th edn, Pearson | ISBN 9781292208787 | research philosophy and approach (Chapter 3) |
 | Government of Nepal (2008), *The Electronic Transactions Act, 2063 (2008)*, Act No. 27 of 2063, English text | UNODC SHERLOC PDF; local copies of the English and Nepali texts | legal standing of electronic records (ss.4, 7) and the offence of altering data (s.46) (Chapter 8) |
 | IESBA (2020), *Exploring the IESBA Code, Installment 11: A Focus on Bias*, IFAC | IFAC publication page; local copy | automation bias in the Code of Ethics (Chapter 8) |
+
+## Added on 2026-11-25 (report, final review)
+
+DOIs resolved through the Crossref API; claims rest on the abstracts on NepJOL.
+
+| Reference | Identifier | Used for |
+|---|---|---|
+| Sharma (2016), *Journal of Nepalese Business Studies* 9(1), 77-86 | doi:10.3126/jnbs.v9i1.14597 | SME accounting practice in Nepal: most surveyed SMEs prepare accounting reports at least once a year (Chapter 2) |
+| Adhikari (2020), *PYC Nepal Journal of Management* 13(1), 33-39 | doi:10.3126/pycnjm.v13i1.31494 | survey of 18 manufacturing SMEs in Nepalgunj: mostly manual accounting; records kept mainly for tax assessment and performance (Chapter 2) |
+
+Updated to their published versions: Krishna et al. (2024), *Transactions on Machine Learning Research*
+(arXiv:2202.01602; TMLR listing on mlanthology.org), and Kumar et al. (2020), *Proceedings of ICML 2020*, PMLR 119,
+5491-5500 (proceedings.mlr.press/v119/kumar20e.html).
+
+## Added 6 December 2026 (case studies, Chapter 1 motivation)
+
+| Reference | Identifier | Use |
+|---|---|---|
+| Financial Reporting Council (2021), Final Decision Notice, Grant Thornton / Patisserie Holdings | FRC PDF (local copy) | case study 1 (Section 2.10.1) |
+| Möllers (2021), *The International Lawyer* 54(3), 325-360 | University of Augsburg OPUS 106296 (local copy) | case study 2 (Section 2.10.2) |
+| Ali, Shifa, Shimeles and Woldeyes (2017), AfDB Working Paper 290 | CMI/AfDB PDF (local copy) | case study 3 (Section 2.10.3) |
+| Mascagni, Mengistu and Woldeyes (2021), *JEBO* 189, 172-193 | doi:10.1016/j.jebo.2021.06.007 | case study 3, abstract facts only |
+| Zipf (1949), *Human Behavior and the Principle of Least Effort* | Open Library | principle of least effort (Section 1.2) |
